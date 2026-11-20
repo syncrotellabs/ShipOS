@@ -5,7 +5,7 @@ import { initializeLocalState, localApi } from './localState'
 import type { LocalSession, WorldState } from './localState'
 
 type HostedReady = { session: LocalSession; world: WorldState }
-type HostedStatus = { worldName: string; telemetry: { connected: boolean; stamp: string | null; error: string } }
+type HostedStatus = { worldName: string; telemetry: { connected: boolean; stamp: string | null; receivedAt?: string | null; error: string } }
 type RelayDevice = { id: string; label: string; createdAt: string; lastSeenAt: string | null }
 let hostedBoot: Promise<HostedReady> | undefined
 
@@ -13,7 +13,7 @@ function bootHosted() {
   return hostedBoot ??= (async () => {
     const session = await localApi<LocalSession>('/api/session')
     const world = await localApi<WorldState>('/api/state')
-    initializeLocalState(session, world)
+    initializeLocalState(session, world, true)
     return { session, world }
   })()
 }
@@ -67,15 +67,26 @@ export function HostedApp() {
       if (!cancelled) setError(reason.message)
     })
     const timer = window.setInterval(() => { if (!cancelled) void localApi<HostedStatus>('/api/status').then(setStatus).catch(() => setStatus(current => current ? { ...current, telemetry: { ...current.telemetry, connected: false } } : current)) }, 3000)
-    return () => { cancelled = true; window.clearInterval(timer) }
+    const accessLost = () => { setReady(null); window.location.replace('/auth/start') }
+    window.addEventListener('shipos:access-lost', accessLost)
+    return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('shipos:access-lost', accessLost) }
   }, [])
   const readOnly = ready?.session.role !== 'admin'
+  const hasTelemetrySnapshot = Boolean(status?.telemetry.stamp)
+  const telemetryStatusLabel = status?.telemetry.connected
+    ? 'Game connected'
+    : hasTelemetrySnapshot ? 'Last known' : readOnly ? 'Read only' : 'Administrator'
+  const telemetryDetail = status?.telemetry.connected
+    ? 'Secure telemetry relay live'
+    : hasTelemetrySnapshot
+      ? `Map showing last known telemetry · ${new Date(status?.telemetry.receivedAt || status!.telemetry.stamp!).toLocaleString()}`
+      : ready?.session.role === 'admin' ? 'Waiting for the first gaming PC relay packet' : 'No telemetry snapshot has been received yet'
   return <>
-    <header className="betaHeader"><a href="/" className="betaBrand" aria-label="ShipOS home">SHIP<span>OS</span><small>HOSTED BETA</small></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Storytelling <small>RP beta</small></button></nav><span className={`betaConnection ${status?.telemetry.connected ? 'live' : ''}`}>{status?.telemetry.connected ? 'Game connected' : readOnly ? 'Read only' : 'Administrator'}</span></header>
+    <header className="betaHeader"><a href="/" className="betaBrand" aria-label="ShipOS home">SHIP<span>OS</span><small>HOSTED BETA</small></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Storytelling <small>RP beta</small></button></nav><span className={`betaConnection ${status?.telemetry.connected ? 'live' : hasTelemetrySnapshot ? 'snapshot' : ''}`}>{telemetryStatusLabel}</span></header>
     {ready ? <>
-      <div className="betaStatus"><span>{status?.worldName || ready.world.name}</span><span>{status?.telemetry.connected ? 'Secure telemetry relay live' : ready.session.role === 'admin' ? 'Administrator editing enabled' : 'Read-only WordPress session'}</span></div>
+      <div className="betaStatus"><span>{status?.worldName || ready.world.name}</span><span>{telemetryDetail}</span></div>
       {page === 'story' && <MissionStart viewer={readOnly} />}
-      <ShipOSPage readOnly={readOnly} worldId={ready.world.worldId} experience={page === 'telemetry' ? 'navigation' : 'console'} configuration={<HostedAccess session={ready.session} />} />
+      <ShipOSPage readOnly={readOnly} worldId={ready.world.worldId} telemetrySource="hosted" experience={page === 'telemetry' ? 'navigation' : 'console'} configuration={<HostedAccess session={ready.session} />} />
     </> : <section className="betaMission"><h1>{error ? 'ShipOS could not open' : 'Checking your Echoboard account…'}</h1><p>{error || 'WordPress is confirming your session.'}</p>{error && <><a className="betaPrimary" href="/auth/start">Try WordPress again</a> <a href="https://echoboardhq.com/">Return to Echoboard HQ</a></>}</section>}
     <footer className="betaFooter">Free &amp; open source · MIT · Echoboard HQ WordPress access · Hosted records</footer>
     <BetaNotice />

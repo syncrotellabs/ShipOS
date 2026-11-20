@@ -667,6 +667,54 @@
   overflow-wrap: anywhere;
 }
 
+.shipOsMapShortcutLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px;
+  border: 1px solid rgba(125, 232, 210, 0.22);
+  border-radius: 8px;
+  background: rgba(1, 6, 9, 0.72);
+}
+
+.shipOsMapShortcutLegend b {
+  padding: 0 7px;
+  color: #7de8d2;
+  font-family: "IBM Plex Mono", "Share Tech Mono", monospace;
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.shipOsMapShortcutLegend button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 6px 9px;
+  border-color: rgba(125, 232, 210, 0.2);
+  color: rgba(223, 253, 245, 0.58);
+}
+
+.shipOsMapShortcutLegend button.active {
+  border-color: rgba(61, 255, 147, 0.7);
+  background: rgba(61, 255, 147, 0.16);
+  color: #f4eadb;
+}
+
+.shipOsMapShortcutLegend kbd {
+  display: inline-grid;
+  min-width: 22px;
+  min-height: 22px;
+  place-items: center;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.34);
+  font: inherit;
+  font-weight: 900;
+}
+
 .shipOsMapScaleControls {
   display: inline-grid;
   grid-template-columns: auto auto auto;

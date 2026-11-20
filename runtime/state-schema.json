@@ -13,6 +13,16 @@
       }
     }
   },
+  "shipos-map-camera-mode": {
+    "any": [
+      {
+        "literal": "overhead"
+      },
+      {
+        "literal": "forward"
+      }
+    ]
+  },
   "shipos-alarm-sound-uplink-enabled": {
     "type": "boolean"
   },

@@ -147,6 +147,31 @@ test('AI is optional and restricted to loopback or private-LAN Ollama hosts', as
   assert.equal(models[0].providerName, 'LAN 192.168.42.20')
 })
 
+test('web AI terminal carries bounded conversation and live telemetry to Ollama', async t => {
+  let ollamaRequest = null
+  const aiFetch = async (url, options) => {
+    ollamaRequest = { url, body: JSON.parse(options.body) }
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'Maintain course and watch the contact list.' } }] }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+  }
+  const { app, request } = await fixture(t, { aiFetch })
+  await request('/api/admin/ai', { model: 'shipos-terminal:latest', host: '127.0.0.1', enabled: true })
+  app.ingest({ ...packet(), ship: 'Test Vessel', speed: 12.5 })
+  const response = await request('/api/ai/terminal', { message: 'What should I watch?', history: [
+    { role: 'user', content: 'We are testing the terminal.' },
+    { role: 'assistant', content: 'Terminal link acknowledged.' },
+  ] })
+  assert.equal(response.status, 200)
+  const result = await response.json()
+  assert.equal(result.reply, 'Maintain course and watch the contact list.')
+  assert.equal(result.modelName, 'shipos-terminal:latest')
+  assert.equal(ollamaRequest.url, 'http://127.0.0.1:11434/v1/chat/completions')
+  assert.match(ollamaRequest.body.messages[0].content, /local shipboard AI terminal/)
+  assert.match(ollamaRequest.body.messages[1].content, /PLAYER: We are testing the terminal\./)
+  assert.match(ollamaRequest.body.messages[1].content, /SHIPOS: Terminal link acknowledged\./)
+  assert.match(ollamaRequest.body.messages[1].content, /Speed: 12\.5 m\/s/)
+  assert.equal((await request('/api/ai/terminal', { message: 'Hello', history: Array(13).fill({ role: 'user', content: 'x' }) })).status, 400)
+})
+
 test('opt-in in-game chat bridges a current mod session to Ollama and returns a bounded reply', async t => {
   const storage = await mkdtemp(path.join(tmpdir(), 'shipos-chat-test-'))
   t.after(async () => { await rm(storage, { recursive: true, force: true }) })

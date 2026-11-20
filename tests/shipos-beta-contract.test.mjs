@@ -32,6 +32,10 @@ test('main pages, first-visit beta notice, configuration drawer, and fragment pa
   assert.match(app, /The QR connects a browser or tablet only/)
   assert.match(app, /In-game ShipOS displays/)
   assert.match(app, /Put <code>location<\/code> on the first line/)
+  assert.match(app, /className="betaTerminalToggle"/)
+  assert.match(app, /event\.code !== 'Backquote'/)
+  assert.match(app, /<AiTerminal open=\{terminalOpen\}/)
+  assert.match(app, /\/api\/ai\/terminal/)
 })
 
 test('transient storage messages stay below the map instead of shifting telemetry', async () => {
@@ -54,6 +58,17 @@ test('telemetry chrome keeps focus and readings compact while enlarging non-map 
   assert.match(page, /const pageFontScale = isNavigationExperience \? 1\.4 : 1/)
   assert.match(betaCss, /\.betaTelemetryCommandBar \{ display: flex;[\s\S]*overflow-x: auto;/)
   assert.match(pageCss, /\.shipOsNavigationExperience \.shipOsMapDeck \{[\s\S]*--shipos-ui-font-size: var\(--shipos-ui-base-font-size\);/)
+})
+
+test('hosted telemetry renders the latest real-world snapshot without treating the shared hosted profile as a game world', async () => {
+  const hosted = await read('../src/HostedApp.tsx')
+  const page = await read('../src/ShipOSPage.tsx')
+  const state = await read('../src/localState.ts')
+  assert.match(hosted, /telemetrySource="hosted"/)
+  assert.match(hosted, /Map showing last known telemetry/)
+  assert.match(page, /telemetrySource === 'local' && worldId/)
+  assert.match(page, /Map snapshot ·/)
+  assert.match(state, /'shipos-map-camera-mode'/)
 })
 
 test('native installer is a guided offline setup and includes start and uninstall entries', async () => {

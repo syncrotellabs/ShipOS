@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
@@ -9,11 +12,36 @@ const secret = 'test-only-shipos-wordpress-secret-1234567890'
 const cookiePart = value => value.split(';', 1)[0]
 const packet = () => ({ worldId: 'relay-world-01', worldName: 'Relay Star System', x: 10, y: 20, z: 30, sessionId: 'relay-session', stamp: new Date().toISOString(), sequence: 1, contacts: [] })
 
+test('hosted entry point starts through an atomic release symlink', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'shipos-symlink-'))
+  await symlink(fileURLToPath(new URL('../', import.meta.url)), join(root, 'current'), 'dir')
+  const child = spawn(process.execPath, [join(root, 'current/hosted/server.mjs')], {
+    env: { ...process.env, SHIPOS_WP_SHARED_SECRET: secret, SHIPOS_PORT: '0', SHIPOS_HOST: '127.0.0.1', SHIPOS_DATA_DIR: join(root, 'data') },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const exited = once(child, 'exit')
+  try {
+    const started = await Promise.race([
+      once(child.stdout, 'data', { signal: AbortSignal.timeout(5000) }).then(([data]) => String(data)),
+      exited.then(() => { throw Error('Hosted entry point exited without starting') }),
+    ])
+    assert.match(started, /ShipOS hosted service listening on 127\.0\.0\.1:\d+/)
+  } finally {
+    child.kill('SIGTERM')
+    await exited
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
 test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writes on the server', async () => {
   const root = await mkdtemp(join(tmpdir(), 'shipos-hosted-'))
   const staticDir = join(root, 'dist')
   await mkdir(staticDir)
   await writeFile(join(staticDir, 'index.html'), '<!doctype html><title>ShipOS</title>')
+  await writeFile(join(staticDir, 'private.js'), '/* protected application asset */')
+  let revoked = false
+  let demoted = false
+  let unavailable = false
   const app = await createHostedShipOsServer({
     sharedSecret: secret,
     publicUrl: 'http://127.0.0.1:0',
@@ -24,6 +52,10 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     port: 0,
     host: '127.0.0.1',
     allowHttp: true,
+    verifySession: async row => {
+      if (unavailable) throw Object.assign(new Error('WordPress verifier unavailable'), { status: 503 })
+      return { valid: !revoked, sub: row.wpUserId, name: 'Test member', role: row.wpUserId === '1' && !demoted ? 'admin' : 'viewer' }
+    },
   })
   const base = `http://127.0.0.1:${app.port}`
   const authenticate = async role => {
@@ -32,7 +64,7 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     const stateCookie = cookiePart(start.headers.get('set-cookie'))
     const state = new URL(start.headers.get('location')).searchParams.get('state')
     const now = Math.floor(Date.now() / 1000)
-    const assertion = signWordPressAssertion({ sub: role === 'admin' ? '1' : '2', name: role, role, iat: now, exp: now + 60, jti: `${role}-${'x'.repeat(24)}`, state }, secret)
+    const assertion = signWordPressAssertion({ sub: role === 'admin' ? '1' : '2', sid: 'a'.repeat(64), credential: 'b'.repeat(64), iss: 'https://echoboardhq.com/', aud: 'shipos', name: role, role, iat: now, exp: now + 60, jti: `${role}-${'x'.repeat(24)}`, state }, secret)
     const callback = await fetch(`${base}/auth/callback?assertion=${encodeURIComponent(assertion)}`, { headers: { Cookie: stateCookie }, redirect: 'manual' })
     assert.equal(callback.status, 302)
     const cookies = callback.headers.getSetCookie()
@@ -42,6 +74,11 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     const anonymous = await fetch(base, { redirect: 'manual' })
     assert.equal(anonymous.status, 302)
     assert.equal(anonymous.headers.get('location'), '/auth/start')
+    for (const resource of ['/private.js', '/api/state', '/api/admin/backup', '/runtime/server.mjs']) {
+      const denied = await fetch(base + resource, { redirect: 'manual' })
+      assert.ok([302, 401].includes(denied.status))
+      assert.match(denied.headers.get('cache-control'), /no-store/)
+    }
 
     const viewer = await authenticate('viewer')
     const viewerSession = await fetch(`${base}/api/session`, { headers: { Cookie: viewer.session } })
@@ -77,6 +114,22 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
 
     const replay = await fetch(`${base}/auth/callback?assertion=${encodeURIComponent(admin.assertion)}`, { headers: { Cookie: admin.stateCookie }, redirect: 'manual' })
     assert.equal(replay.status, 401)
+    const asset = await fetch(base + '/private.js', { headers: { Cookie: `unrelated=abc; ${admin.session}` } })
+    assert.equal(asset.status, 200)
+    assert.match(asset.headers.get('cache-control'), /private, no-store/)
+    assert.equal(asset.headers.get('vary'), 'Cookie')
+    const crossOrigin = await fetch(base + '/api/state', { method: 'PUT', headers: { Cookie: admin.session, Origin: 'https://evil.example', 'X-ShipOS-Client': 'local-beta', 'Content-Type': 'application/json' }, body: '{}' })
+    assert.equal(crossOrigin.status, 403)
+    demoted = true
+    const demotedWrite = await fetch(base + '/api/state', { method: 'PUT', headers: { Cookie: admin.session, 'X-ShipOS-Client': 'local-beta', 'Content-Type': 'application/json' }, body: '{}' })
+    assert.equal(demotedWrite.status, 403)
+    unavailable = true
+    assert.equal((await fetch(base + '/private.js', { headers: { Cookie: admin.session } })).status, 503)
+    assert.equal((await fetch(base + '/api/state', { headers: { Cookie: admin.session } })).status, 503)
+    unavailable = false
+    revoked = true
+    assert.equal((await fetch(base + '/api/state', { headers: { Cookie: admin.session } })).status, 401)
+    assert.equal((await fetch(base + '/private.js', { headers: { Cookie: viewer.session }, redirect: 'manual' })).status, 302)
   } finally {
     await app.close()
     await rm(root, { recursive: true, force: true })

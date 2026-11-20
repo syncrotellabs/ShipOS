@@ -17,6 +17,7 @@ type ShipVelocityVector = ShipCoordinate
 type ShipContactKind = 'body' | 'relay' | 'ship' | 'station' | 'gps' | 'asteroid' | 'radar' | 'signal' | 'waypoint' | 'custom'
 type ContactClassFilterId = 'bodies' | 'stations' | 'ships' | 'asteroids' | 'radar' | 'signals' | 'gpsWaypoints' | 'relays'
 type ContactIffFilterId = 'owned' | 'friendly' | 'neutral' | 'hostile' | 'unknown'
+type ContactVisibilityShortcutId = 'asteroids' | 'neutral' | 'hostile' | 'gpsWaypoints'
 type ContactDispositionId = 'auto' | 'owned' | ContactIffFilterId
 type ContactDispositionOverride = Exclude<ContactDispositionId, 'auto'>
 type ContactSortKey = 'distance' | 'name' | 'kind' | 'iff' | 'faction' | 'source' | 'className' | 'status'
@@ -804,12 +805,14 @@ type PortraitSheetConfig = {
 }
 
 export type ShipOSExperience = 'navigation' | 'console'
+export type ShipOSTelemetrySource = 'local' | 'hosted'
 
 type ShipOSPageProps = {
   configuration?: ReactNode
   worldId?: string
   readOnly?: boolean
   experience?: ShipOSExperience
+  telemetrySource?: ShipOSTelemetrySource
 }
 
 
@@ -3074,7 +3077,7 @@ function ContactFilterChecklist({
         <div className="shipOsFilterQuickActions">
           <button type="button" onClick={() => onSetAll(true)}>Show all</button>
           <button type="button" onClick={() => onSetAll(false)}>Hide all</button>
-          <small>GPS fixes and friendly or owned contacts are pinned to the chart.</small>
+          <small>Friendly fleet contacts are pinned to the chart.</small>
         </div>
         <div className="shipOsFilterGroups">
           <fieldset>
@@ -3790,7 +3793,7 @@ function contactIffFilterId(contact: ShipContact): ContactIffFilterId {
 }
 
 function contactAlwaysVisible(contact: ShipContact) {
-  return contact.kind === 'gps' || isFriendlyContact(contact)
+  return isFriendlyContact(contact)
 }
 
 function contactVisibleByFilters(contact: ShipContact, filters: ContactFilterState) {
@@ -3855,7 +3858,7 @@ function memoryContactVisibleByFilters(contact: EncounterMemoryContact, filters:
 }
 
 function memoryContactAlwaysVisible(contact: EncounterMemoryContact) {
-  return contact.kind === 'gps' || contact.iff === 'friendly' || contact.iff === 'owned'
+  return contact.iff === 'friendly' || contact.iff === 'owned'
 }
 
 function contactFilterCountLabel(count: number) {
@@ -4580,6 +4583,56 @@ function createContactDotMarker(color: string, selected = false) {
   })
   const sprite = new THREE.Sprite(material)
   const size = selected ? 0.082 : 0.064
+  sprite.scale.set(size, size, 1)
+  sprite.renderOrder = selected ? 28 : 24
+  return sprite
+}
+
+function createGpsCrosshairMarker(color: string, selected = false) {
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d')
+  canvas.width = 128
+  canvas.height = 128
+  if (context) {
+    const center = canvas.width / 2
+    const innerGap = selected ? 13 : 15
+    const armEnd = selected ? 58 : 55
+    context.clearRect(0, 0, canvas.width, canvas.height)
+    context.lineCap = 'square'
+    context.lineJoin = 'miter'
+    context.shadowColor = color
+    context.shadowBlur = selected ? 18 : 12
+    context.strokeStyle = selected ? '#fff4d8' : color
+    context.lineWidth = selected ? 6 : 5
+    context.beginPath()
+    context.moveTo(center, center - armEnd)
+    context.lineTo(center, center - innerGap)
+    context.moveTo(center, center + innerGap)
+    context.lineTo(center, center + armEnd)
+    context.moveTo(center - armEnd, center)
+    context.lineTo(center - innerGap, center)
+    context.moveTo(center + innerGap, center)
+    context.lineTo(center + armEnd, center)
+    context.stroke()
+    context.shadowBlur = 0
+    context.strokeStyle = selected ? '#fff4d8' : hexToRgba(color, 0.92)
+    context.lineWidth = selected ? 4 : 3
+    context.beginPath()
+    context.arc(center, center, selected ? 30 : 27, 0, Math.PI * 2)
+    context.stroke()
+  }
+  const texture = new THREE.CanvasTexture(canvas)
+  texture.colorSpace = THREE.SRGBColorSpace
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    depthTest: false,
+    depthWrite: false,
+    opacity: selected ? 1 : 0.96,
+    sizeAttenuation: false,
+    transparent: true,
+  })
+  const sprite = new THREE.Sprite(material)
+  const size = selected ? 0.09 : 0.072
   sprite.scale.set(size, size, 1)
   sprite.renderOrder = selected ? 28 : 24
   return sprite
@@ -5488,7 +5541,9 @@ function ShipSystemMap({
       }
 
       if (contact.kind !== 'body') {
-        const marker = createContactDotMarker(contactColor, isSelected)
+        const marker = contact.kind === 'gps'
+          ? createGpsCrosshairMarker(contactColor, isSelected)
+          : createContactDotMarker(contactColor, isSelected)
         marker.position.copy(markerPosition)
         marker.userData.contactId = contact.id
         markerGroup.add(marker)
@@ -5815,8 +5870,10 @@ export function ShipOSPage({
   configuration,
   worldId,
   readOnly = false,
+  telemetrySource = 'local',
 }: ShipOSPageProps) {
   const isNavigationExperience = experience === 'navigation'
+  const isHostedTelemetry = telemetrySource === 'hosted'
   const [missionState] = usePersistentState<{ title: string; goal: string; startedAt: string }>('shipos-mission', { title: '', goal: '', startedAt: '' })
   const currentVoyageLabel = missionState.title || 'Star System · planetary start'
   const currentOperationalStatus = missionState.startedAt ? 'Player-authored mission active' : 'No mission started'
@@ -5828,7 +5885,7 @@ export function ShipOSPage({
     window.addEventListener('shipos:sync-status', listener)
     return () => window.removeEventListener('shipos:sync-status', listener)
   }, [])
-  const [mapCameraMode, setMapCameraMode] = useState<MapCameraMode>('overhead')
+  const [mapCameraMode, setMapCameraMode] = usePersistentState<MapCameraMode>('shipos-map-camera-mode', 'overhead')
   const [masterAlarm, setMasterAlarm] = useState<MasterAlarmState>({ level: 'normal', reason: 'Systems nominal', triggeredAt: null })
   const [alarmSoundUplinkEnabled, setAlarmSoundUplinkEnabled] = usePersistentState<boolean>('shipos-alarm-sound-uplink-enabled', false)
   const [currentPosition, setCurrentPosition] = usePersistentState<ShipCoordinate>('shipos-current-position', initialPosition)
@@ -6440,7 +6497,10 @@ export function ShipOSPage({
   }, [masterAlarm.level, masterAlarm.triggeredAt])
 
   const ingestTelemetryPacket = (packet: TelemetryPacket, importedBy: TelemetrySample['importedBy']) => {
-    if (importedBy === 'bridge' && worldId && (packet.worldId || 'unassigned-world') !== worldId) throw new Error('World changed. Reload to open the correct local profile.')
+    // A local profile is bound to one save and must never ingest a different
+    // world's packet. The hosted profile is intentionally a shared shell: its
+    // latest relay packet keeps the real Space Engineers world identity.
+    if (importedBy === 'bridge' && telemetrySource === 'local' && worldId && (packet.worldId || 'unassigned-world') !== worldId) throw new Error('World changed. Reload to open the correct local profile.')
     const sample = createTelemetrySample(packet, importedBy)
     const identity = telemetryPacketIdentity(sample)
     const currentHistory = telemetryHistoryRef.current
@@ -6590,9 +6650,9 @@ export function ShipOSPage({
     setBridgeConfig((current) => ({
       ...current,
       autoPoll: true,
-      status: 'Connecting to local telemetry',
+      status: isHostedTelemetry ? 'Loading the latest hosted telemetry snapshot' : 'Connecting to local telemetry',
     }))
-  }, [isNavigationExperience, bridgeConfig.autoPoll, setBridgeConfig])
+  }, [isHostedTelemetry, isNavigationExperience, bridgeConfig.autoPoll, setBridgeConfig])
 
   useEffect(() => {
     if (!bridgeConfig.autoPoll) return
@@ -6936,6 +6996,41 @@ export function ShipOSPage({
     }, {} as Record<string, boolean>)
     setContactFilters({ classes: nextClasses, iff: nextIff, factions: nextFactions })
   }, [contactFactionOptions, setContactFilters])
+
+  const toggleContactVisibilityShortcut = useCallback((id: ContactVisibilityShortcutId) => {
+    setContactFilters((current) => {
+      const normalized = normalizeContactFilters(current, contactFactionOptions.map((option) => option.id))
+      if (id === 'neutral' || id === 'hostile') {
+        return {
+          ...normalized,
+          iff: { ...normalized.iff, [id]: !normalized.iff[id] },
+        }
+      }
+      return {
+        ...normalized,
+        classes: { ...normalized.classes, [id]: !normalized.classes[id] },
+      }
+    })
+  }, [contactFactionOptions, setContactFilters])
+
+  useEffect(() => {
+    const shortcuts: Partial<Record<string, ContactVisibilityShortcutId>> = {
+      Numpad9: 'asteroids',
+      Numpad8: 'neutral',
+      Numpad7: 'hostile',
+      Numpad6: 'gpsWaypoints',
+    }
+    const handleVisibilityShortcut = (event: KeyboardEvent) => {
+      if (event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return
+      const shortcut = shortcuts[event.code]
+      if (!shortcut) return
+      event.preventDefault()
+      toggleContactVisibilityShortcut(shortcut)
+    }
+    window.addEventListener('keydown', handleVisibilityShortcut)
+    return () => window.removeEventListener('keydown', handleVisibilityShortcut)
+  }, [toggleContactVisibilityShortcut])
 
   useEffect(() => {
     if (!selectedContact) {
@@ -9812,9 +9907,18 @@ export function ShipOSPage({
     )
   }
 
+  const mapShortcutLegend = (
+    <div className="shipOsMapShortcutLegend" role="group" aria-label="Numpad visibility shortcuts">
+      <b>Numpad visibility</b>
+      <button type="button" className={normalizedContactFilters.classes.asteroids ? 'active' : ''} aria-pressed={normalizedContactFilters.classes.asteroids} onClick={() => toggleContactVisibilityShortcut('asteroids')}><kbd>9</kbd> Asteroids</button>
+      <button type="button" className={normalizedContactFilters.iff.neutral ? 'active' : ''} aria-pressed={normalizedContactFilters.iff.neutral} onClick={() => toggleContactVisibilityShortcut('neutral')}><kbd>8</kbd> Neutral</button>
+      <button type="button" className={normalizedContactFilters.iff.hostile ? 'active' : ''} aria-pressed={normalizedContactFilters.iff.hostile} onClick={() => toggleContactVisibilityShortcut('hostile')}><kbd>7</kbd> Hostile</button>
+      <button type="button" className={normalizedContactFilters.classes.gpsWaypoints ? 'active' : ''} aria-pressed={normalizedContactFilters.classes.gpsWaypoints} onClick={() => toggleContactVisibilityShortcut('gpsWaypoints')}><kbd>6</kbd> GPS</button>
+    </div>
+  )
   const mapControls = (<>          <div className="shipOsMapHeader">
             <div className="shipOsMapTitleBlock">
-              <span>{isNavigationExperience ? 'Local star-system chart' : 'Local Star System chart'}</span>
+              <span>{isHostedTelemetry ? 'Hosted star-system chart' : isNavigationExperience ? 'Local star-system chart' : 'Local Star System chart'}</span>
               <h2>{mapCameraMode === 'forward' ? 'Forward Sensor View' : 'Orbital Sensor Map'}</h2>
               <div className="shipOsMapFocusControls">
                 <div className="shipOsMapControlRow">
@@ -9833,6 +9937,7 @@ export function ShipOSPage({
                 <span className="shipOsMapFocusStatus">{mapCameraMode === 'forward'
                   ? `Attitude course: ${headingLabel(alarmFlightDirector.headingDegrees)}`
                   : `Pivot: ${mapFocusContactIsVisible ? mapLabelForContact(mapFocusContact) : `${mapLabelForContact(mapFocusContact)} hidden`}`}</span>
+                {!isNavigationExperience && mapShortcutLegend}
               </div>
             </div>
             <dl>
@@ -9986,7 +10091,7 @@ export function ShipOSPage({
       >
         <summary className="shipOsMapDrawerSummary">
           <div className="shipOsMapDrawerTitle">
-            <span>{isNavigationExperience ? 'Local star-system chart' : 'Local Star System chart'}</span>
+            <span>{isHostedTelemetry ? 'Hosted star-system chart' : isNavigationExperience ? 'Local star-system chart' : 'Local Star System chart'}</span>
             <strong>Planetary map & nearby contacts</strong>
           </div>
           <dl className="shipOsMapDrawerStatus" aria-label="Current navigation summary">
@@ -10001,7 +10106,9 @@ export function ShipOSPage({
           </b>
         </summary>
         {(mapDrawerOpen || isNavigationExperience) && <div className="shipOsMapDrawerBody">
-          {!lastTelemetryPacket && <p className="betaNotice">Waiting for game telemetry. No position, vessel, or sensor readings are assumed.</p>}
+          {isNavigationExperience && mapShortcutLegend}
+          {!lastTelemetryPacket && <p className="betaNotice">{isHostedTelemetry ? 'Waiting for the first hosted telemetry snapshot. Once received, the map will retain and display the last known location and contacts.' : 'Waiting for game telemetry. No position, vessel, or sensor readings are assumed.'}</p>}
+          {isHostedTelemetry && lastTelemetryPacket && <p className="betaNotice shipOsLastKnownNotice">Map snapshot · {telemetryPacketAgeLabel(lastTelemetryPacket.stamp)} · last known position {formatCoord(currentPosition.x)} / {formatCoord(currentPosition.y)} / {formatCoord(currentPosition.z)}</p>}
           {lastTelemetryPacket && <>
           <ShipSystemMap contacts={visibleContacts} encounterMemory={visibleEncounterMemory} systemBodies={calibratedStarSystemBodies.filter(body => planetaryChartOverrides[body.id])} currentPosition={currentPosition} currentShipContact={currentShipContact} flightRoutes={flightRoutes} focusContactId={mapFocusContactIsVisible ? mapFocusContact.id : currentShipContactId} focusRequestId={mapFocusRequest} projectedContact={navigationPlan.destinationId ? plannedDestination : null} selectedContactId={selectedContactId} bodyScaleMode={bodyScaleMode} cameraMode={mapCameraMode} attitudeTelemetry={lastTelemetryPacket} onSelectContact={handleSelectContact} telemetryTrail={telemetryHistory} />
           <details className="betaFlightDetail"><summary>Flight instruments & contact detail</summary>

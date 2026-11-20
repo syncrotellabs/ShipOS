@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import QRCode from 'qrcode'
 import { ShipOSPage } from './ShipOSPage'
 import { downloadRecovery, initializeLocalState, localApi, synchronize, usePersistentState } from './localState'
@@ -16,6 +16,8 @@ type Status = {
 type Device = { id: string; label: string; role: 'editor' }
 type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: string | null }
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
+type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
+type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
 const fallbackVersion = '0.2.0-beta.5'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
@@ -63,6 +65,80 @@ export function MissionStart({ viewer }: { viewer: boolean }) {
       <fieldset disabled={viewer}><label>Mission name<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder="A new beginning" /></label>
       <label>First small goal<input value={goal} onChange={event => setGoal(event.target.value)} maxLength={500} placeholder="Find shelter, establish power, explore…" /></label>
       <button className="betaPrimary">Begin this story</button></fieldset>
+    </form>
+  </section>
+}
+
+function terminalHistory(messages: TerminalMessage[]) {
+  const history: { role: TerminalMessage['role']; content: string }[] = []
+  let characters = 0
+  for (let index = messages.length - 1; index >= 0 && history.length < 12; index--) {
+    const content = messages[index].content.trim().slice(0, 4000)
+    if (!content || characters + content.length > 18000) break
+    history.unshift({ role: messages[index].role, content })
+    characters += content.length
+  }
+  return history
+}
+
+function AiTerminal({ open, onClose, status }: { open: boolean; onClose: () => void; status: Status | null }) {
+  const [messages, setMessages] = useState<TerminalMessage[]>([])
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const input = useRef<HTMLTextAreaElement>(null)
+  const log = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    window.requestAnimationFrame(() => input.current?.focus())
+  }, [open])
+  useEffect(() => {
+    if (!open || !log.current) return
+    log.current.scrollTop = log.current.scrollHeight
+  }, [messages, busy, open])
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const message = draft.trim()
+    if (!message || busy) return
+    if (!status?.ai.enabled || !status.ai.model) {
+      setError('AI is offline. Configure and enable Ollama in the Configuration drawer first.')
+      return
+    }
+    const previous = terminalHistory(messages)
+    const userMessage: TerminalMessage = { id: `user-${Date.now()}-${Math.random()}`, role: 'user', content: message }
+    setMessages(current => [...current, userMessage])
+    setDraft('')
+    setError('')
+    setBusy(true)
+    try {
+      const result = await localApi<TerminalReply>('/api/ai/terminal', { message, history: previous })
+      setMessages(current => [...current, { id: `assistant-${Date.now()}-${Math.random()}`, role: 'assistant', content: result.reply.trim() || 'No response received.' }])
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'The AI terminal request failed.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  if (!open) return null
+  return <section className="betaAiTerminal" role="dialog" aria-label="ShipOS AI terminal">
+    <header>
+      <div><strong>SHIPOS // AI TERMINAL</strong><span>{status?.ai.enabled && status.ai.model ? `${status.ai.model} · ${status.ai.host === '127.0.0.1' ? 'this PC' : status.ai.host}` : 'AI OFFLINE'}</span></div>
+      <div><button type="button" onClick={() => { setMessages([]); setError('') }} disabled={busy || messages.length === 0}>Clear</button><button type="button" onClick={onClose} aria-label="Close AI terminal">×</button></div>
+    </header>
+    <div className="betaAiTerminalLog" role="log" aria-live="polite" ref={log}>
+      <p className="betaAiTerminalBoot">SHIPOS LOCAL TERMINAL READY<br />Live telemetry context: {status?.telemetry.connected ? 'CONNECTED' : 'STALE / UNAVAILABLE'}<br />Press ESC or ~ to close.</p>
+      {messages.map(message => <article key={message.id} className={message.role}><b>{message.role === 'user' ? 'YOU' : 'SHIPOS'} &gt;</b><p>{message.content}</p></article>)}
+      {busy && <p className="betaAiTerminalBusy">SHIPOS &gt; processing<span aria-hidden="true">_</span></p>}
+      {error && <p className="betaAiTerminalError" role="alert">ERROR &gt; {error}</p>}
+    </div>
+    <form onSubmit={submit}>
+      <label htmlFor="shipos-ai-terminal-input">YOU &gt;</label>
+      <textarea id="shipos-ai-terminal-input" ref={input} value={draft} onChange={event => setDraft(event.target.value)} onKeyDown={event => {
+        if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit() }
+      }} rows={2} maxLength={4000} disabled={busy || !status?.ai.enabled} placeholder={status?.ai.enabled ? 'Message ShipOS…' : 'Enable Ollama in Configuration to use the terminal.'} />
+      <button type="submit" className="betaPrimary" disabled={busy || !draft.trim() || !status?.ai.enabled}>{busy ? 'Working…' : 'Transmit'}</button>
     </form>
   </section>
 }
@@ -206,6 +282,7 @@ export function App() {
   const [error, setError] = useState('')
   const [status, setStatus] = useState<Status | null>(null)
   const [page, setPage] = useState<'telemetry' | 'story'>(() => new URLSearchParams(location.search).get('page') === 'story' ? 'story' : 'telemetry')
+  const [terminalOpen, setTerminalOpen] = useState(false)
   const refresh = async () => { setStatus(await localApi<Status>('/api/status')) }
   useEffect(() => {
     let cancelled = false
@@ -213,9 +290,21 @@ export function App() {
     const timer = window.setInterval(() => { if (!cancelled) void refresh().catch(() => setStatus(current => current ? { ...current, telemetry: { ...current.telemetry, connected: false } } : current)) }, 3000)
     return () => { cancelled = true; window.clearInterval(timer) }
   }, [])
+  useEffect(() => {
+    const toggleTerminal = (event: KeyboardEvent) => {
+      if (event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
+      if (event.key === 'Escape') { setTerminalOpen(false); return }
+      if (event.code !== 'Backquote' && event.key !== '`' && event.key !== '~') return
+      if (document.querySelector('.betaDialog[open]')) return
+      event.preventDefault()
+      setTerminalOpen(current => !current)
+    }
+    window.addEventListener('keydown', toggleTerminal)
+    return () => window.removeEventListener('keydown', toggleTerminal)
+  }, [])
   const worldLabel = status?.worldName || ready?.world.name || 'Star System — awaiting world identity'
   return <>
-    <header className={`betaHeader${page === 'telemetry' ? ' telemetry' : ''}`}><a href="/" className="betaBrand" aria-label={`ShipOS local beta version ${status?.version || fallbackVersion}; ${worldLabel}`}>SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>LOCAL BETA · v{status?.version || fallbackVersion}</small><small>{worldLabel}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Storytelling <small>RP beta</small></button></nav><span className={`betaConnection ${status?.telemetry.connected ? 'live' : ''}`}>{status?.telemetry.connected ? 'Game connected' : 'Waiting / stale'}</span></header>
+    <header className={`betaHeader${page === 'telemetry' ? ' telemetry' : ''}`}><a href="/" className="betaBrand" aria-label={`ShipOS local beta version ${status?.version || fallbackVersion}; ${worldLabel}`}>SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>LOCAL BETA · v{status?.version || fallbackVersion}</small><small>{worldLabel}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Storytelling <small>RP beta</small></button></nav><button type="button" className="betaTerminalToggle" aria-label="Toggle AI terminal" aria-expanded={terminalOpen} title="AI terminal · press the tilde key" onClick={() => setTerminalOpen(current => !current)}>~</button><span className={`betaConnection ${status?.telemetry.connected ? 'live' : ''}`}>{status?.telemetry.connected ? 'Game connected' : 'Waiting / stale'}</span></header>
     {ready ? <>
       {page === 'story' && <div className="betaStatus"><span>{worldLabel}</span><span>{ready.session.role === 'editor' ? 'Paired play screen' : 'ShipOS host console'}</span></div>}
       {(!status?.telemetry.stableWorldIdentity || status.worldId !== ready.world.worldId) && <p className={`betaNotice${page === 'telemetry' ? ' telemetry' : ''}`}>{status?.worldId !== ready.world.worldId && status ? 'World changed. Reload to open its separate records.' : 'Waiting for stable world identity. Enable the bundled telemetry mod and reload your world. Until then, records belong to an unassigned local profile.'}</p>}
@@ -224,6 +313,7 @@ export function App() {
         configuration={<LocalSettings session={ready.session} status={status} refresh={refresh} />} />
     </> : <section className="betaMission"><h1>{error ? 'Let’s reconnect ShipOS' : 'Opening your local console…'}</h1><p>{error || 'Connecting to the helper on the ShipOS host.'}</p>{error && <><p>On a tablet, generate a fresh pairing QR on the ShipOS host. On that computer, launch ShipOS from its shortcut.</p><button onClick={() => window.location.reload()}>Retry</button></>}</section>}
     <footer className={`betaFooter${page === 'telemetry' ? ' telemetry' : ''}`}>Free & open source · MIT · No subscriptions · Local-first with optional secure telemetry relay</footer>
+    <AiTerminal open={terminalOpen} onClose={() => setTerminalOpen(false)} status={status} />
     <BetaNotice />
   </>
 }

@@ -2,16 +2,20 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-test('ShipOS pins GPS, friendly, and owned contacts above filters and search', async () => {
+test('ShipOS pins friendly and owned contacts while allowing GPS visibility to be toggled', async () => {
   const source = await readFile(new URL('../src/ShipOSPage.tsx', import.meta.url), 'utf8')
+  const alwaysVisibleStart = source.indexOf('function contactAlwaysVisible')
+  const alwaysVisibleEnd = source.indexOf('function contactVisibleByFilters', alwaysVisibleStart)
+  const alwaysVisibleSource = source.slice(alwaysVisibleStart, alwaysVisibleEnd)
 
   assert.match(source, /function contactAlwaysVisible\(contact: ShipContact\)/)
-  assert.match(source, /contact\.kind === 'gps' \|\| isFriendlyContact\(contact\)/)
+  assert.match(alwaysVisibleSource, /return isFriendlyContact\(contact\)/)
+  assert.doesNotMatch(alwaysVisibleSource, /contact\.kind === 'gps'/)
   assert.match(source, /contactAlwaysVisible\(contact\) \|\| contactMatchesSearch/)
   assert.match(source, /function memoryContactAlwaysVisible\(contact: EncounterMemoryContact\)/)
   assert.match(source, /contact\.iff === 'friendly' \|\| contact\.iff === 'owned'/)
   assert.match(source, /if \(memoryContactAlwaysVisible\(contact\)\) return true/)
-  assert.match(source, /GPS fixes and friendly or owned contacts are pinned to the chart/)
+  assert.match(source, /Friendly fleet contacts are pinned to the chart/)
   assert.match(source, /Friendly \(Pinned\)/)
 })
 

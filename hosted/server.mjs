@@ -1,7 +1,7 @@
 import http from 'node:http'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
-import { existsSync, mkdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -65,6 +65,20 @@ export async function createHostedShipOsServer(options = {}) {
   const allowedHost = publicUrl.host
   const mainSite = options.mainSite || process.env.SHIPOS_MAIN_SITE || 'https://echoboardhq.com/'
   const wpSsoUrl = options.wpSsoUrl || process.env.SHIPOS_WP_SSO_URL || 'https://echoboardhq.com/wp-admin/admin-post.php?action=shipos_sso'
+  const wpVerifyUrl = new URL(wpSsoUrl)
+  wpVerifyUrl.searchParams.set('action', 'shipos_sso_verify')
+  if (wpVerifyUrl.protocol !== 'https:' && !options.allowHttp) throw Error('WordPress SSO must use HTTPS.')
+  const verifySession = options.verifySession || (async payload => {
+    const body = JSON.stringify({ sub: payload.wpUserId, sid: payload.wpSessionHash, credential: payload.wpCredentialHash, ts: Math.floor(Date.now() / 1000) })
+    try {
+      const response = await fetch(wpVerifyUrl, {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(5000),
+        headers: { 'Content-Type': 'application/json', 'X-ShipOS-Signature': createHmac('sha256', sharedSecret).update(body).digest('hex') }, body,
+      })
+      if (!response.ok) throw Error('WordPress verifier unavailable')
+      return await response.json()
+    } catch { throw fail(503, 'WordPress session verification is temporarily unavailable.') }
+  })
   const dataDir = options.dataDir || process.env.SHIPOS_DATA_DIR || '/var/lib/shipos'
   const staticDir = options.staticDir || path.join(root, 'dist')
   const port = options.port ?? Number(process.env.SHIPOS_PORT || 4180)
@@ -73,13 +87,15 @@ export async function createHostedShipOsServer(options = {}) {
   const db = new DatabaseSync(path.join(dataDir, 'shipos-hosted.sqlite'))
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS worlds(id TEXT PRIMARY KEY, name TEXT NOT NULL, state TEXT NOT NULL DEFAULT '{}', revision INTEGER NOT NULL DEFAULT 0, updatedAt TEXT NOT NULL);
-    CREATE TABLE IF NOT EXISTS sessions(tokenHash TEXT PRIMARY KEY, wpUserId TEXT NOT NULL, displayName TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS sessions(tokenHash TEXT PRIMARY KEY, wpUserId TEXT NOT NULL, displayName TEXT NOT NULL, role TEXT NOT NULL, expires INTEGER NOT NULL, wpSessionHash TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS usedAssertions(jti TEXT PRIMARY KEY, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS relayDevices(id TEXT PRIMARY KEY, tokenHash TEXT UNIQUE NOT NULL, label TEXT NOT NULL, createdBy TEXT NOT NULL, createdAt TEXT NOT NULL, lastSeenAt TEXT);
     CREATE TABLE IF NOT EXISTS relayPackets(id INTEGER PRIMARY KEY, relayId TEXT NOT NULL, worldId TEXT NOT NULL, stamp TEXT NOT NULL, receivedAt TEXT NOT NULL, packet TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS relay_packets_world ON relayPackets(worldId,id);
     INSERT OR IGNORE INTO worlds(id,name,state,revision,updatedAt) VALUES ('hosted-world','ShipOS Hosted World','{}',0,datetime('now'));
   `)
+  if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'wpSessionHash')) db.exec("ALTER TABLE sessions ADD COLUMN wpSessionHash TEXT NOT NULL DEFAULT ''")
+  if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'wpCredentialHash')) db.exec("ALTER TABLE sessions ADD COLUMN wpCredentialHash TEXT NOT NULL DEFAULT ''")
   const worldState = () => { const row = db.prepare("SELECT * FROM worlds WHERE id='hosted-world'").get(); return { worldId: row.id, name: row.name, state: JSON.parse(row.state), revision: row.revision, updatedAt: row.updatedAt } }
   const updateState = body => {
     if (body.worldId !== 'hosted-world') throw fail(409, 'Reload the hosted ShipOS world before editing.')
@@ -91,11 +107,17 @@ export async function createHostedShipOsServer(options = {}) {
     if (!result.changes) throw fail(409, 'ShipOS changed while this request was saving.')
     return worldState()
   }
-  const authenticate = req => {
+  const authenticate = async req => {
     const raw = cookieValue(req, 'shipos_hosted')
     if (!raw) return null
-    const row = db.prepare('SELECT wpUserId,displayName,role,expires FROM sessions WHERE tokenHash=? AND expires>?').get(digest(raw), Date.now())
-    return row ? { id: row.wpUserId, displayName: row.displayName, role: row.role } : null
+    const row = db.prepare('SELECT wpUserId,wpSessionHash,wpCredentialHash FROM sessions WHERE tokenHash=? AND expires>?').get(digest(raw), Date.now())
+    if (!row?.wpSessionHash || !row.wpCredentialHash) return null
+    const checked = await verifySession(row)
+    if (checked?.valid !== true || checked.sub !== row.wpUserId || !['admin', 'viewer'].includes(checked.role)) {
+      db.prepare('DELETE FROM sessions WHERE tokenHash=?').run(digest(raw))
+      return null
+    }
+    return { id: row.wpUserId, displayName: String(checked.name || 'Echoboard member').slice(0, 120), role: checked.role }
   }
   const latestTelemetryRow = () => db.prepare('SELECT relayId,worldId,stamp,receivedAt,packet FROM relayPackets ORDER BY id DESC LIMIT 1').get()
   const telemetryStatus = () => {
@@ -137,6 +159,8 @@ export async function createHostedShipOsServer(options = {}) {
     return { accepted: true, worldId, stamp: packet.stamp, receivedAt }
   }
   const securityHeaders = res => {
+    res.setHeader('Cache-Control', 'private, no-store, max-age=0')
+    res.setHeader('Vary', 'Cookie')
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'no-referrer')
     res.setHeader('X-Frame-Options', 'DENY')
@@ -163,12 +187,14 @@ export async function createHostedShipOsServer(options = {}) {
         const now = Math.floor(Date.now() / 1000)
         if (!expectedState || payload.state !== expectedState || !/^[A-Za-z0-9_-]{20,128}$/.test(String(payload.jti || '')) || !Number.isInteger(payload.iat) || !Number.isInteger(payload.exp) || payload.iat > now + 30 || payload.exp < now || payload.exp > now + 120) throw fail(401, 'Expired or mismatched WordPress sign-in.')
         if (!['viewer', 'admin'].includes(payload.role) || !/^\d{1,20}$/.test(String(payload.sub || ''))) throw fail(401, 'Invalid WordPress role assertion.')
+        if (payload.iss !== mainSite || payload.aud !== 'shipos' || !/^[a-f0-9]{64}$/.test(String(payload.sid || '')) || !/^[a-f0-9]{64}$/.test(String(payload.credential || ''))) throw fail(401, 'Invalid WordPress session binding.')
         db.exec('BEGIN IMMEDIATE')
         try {
           db.prepare('DELETE FROM usedAssertions WHERE expires<?').run(Date.now())
+          db.prepare('DELETE FROM sessions WHERE expires<?').run(Date.now())
           db.prepare('INSERT INTO usedAssertions(jti,expires) VALUES (?,?)').run(payload.jti, payload.exp * 1000)
           const raw = token(); const expires = Date.now() + 12 * 60 * 60 * 1000
-          db.prepare('INSERT INTO sessions(tokenHash,wpUserId,displayName,role,expires) VALUES (?,?,?,?,?)').run(digest(raw), String(payload.sub), String(payload.name || 'Echoboard member').slice(0, 120), payload.role, expires)
+          db.prepare('INSERT INTO sessions(tokenHash,wpUserId,displayName,role,expires,wpSessionHash,wpCredentialHash) VALUES (?,?,?,?,?,?,?)').run(digest(raw), String(payload.sub), String(payload.name || 'Echoboard member').slice(0, 120), payload.role, expires, payload.sid, payload.credential)
           db.exec('COMMIT')
           return redirect(res, '/', { 'Set-Cookie': [sessionCookie(raw), stateCookie('', 0)] })
         } catch (error) { db.exec('ROLLBACK'); if (String(error.message).includes('UNIQUE')) throw fail(401, 'This WordPress sign-in was already used.'); throw error }
@@ -182,7 +208,7 @@ export async function createHostedShipOsServer(options = {}) {
         if (!relay) throw fail(401, 'A valid ShipOS telemetry relay key is required.')
         return json(res, 202, await receiveTelemetry(req, relay))
       }
-      const user = authenticate(req)
+      const user = await authenticate(req)
       if (route.startsWith('/api/')) {
         if (!user) throw fail(401, 'A WordPress session is required.')
         const write = !['GET', 'HEAD'].includes(req.method)
@@ -236,7 +262,7 @@ export async function createHostedShipOsServer(options = {}) {
       if (route === '/' || (!path.extname(route) && !existsSync(filename))) filename = path.join(staticDir, 'index.html')
       if (!existsSync(filename) || !statSync(filename).isFile()) throw fail(404, 'Resource not found. Build the hosted bundle first.')
       const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' }[path.extname(filename)] || 'application/octet-stream'
-      res.writeHead(200, { 'Content-Type': mime, 'Cache-Control': path.extname(filename) === '.html' ? 'no-cache' : 'public, max-age=604800, immutable' })
+      res.writeHead(200, { 'Content-Type': mime })
       res.end(req.method === 'HEAD' ? undefined : await readFile(filename))
     } catch (error) {
       if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : 'Hosted ShipOS service error.' })
@@ -250,7 +276,7 @@ export async function createHostedShipOsServer(options = {}) {
   return { url: `${options.allowHttp ? 'http' : 'https'}://${allowedHost}`, port: server.address().port, close }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const app = await createHostedShipOsServer()
   console.log(`ShipOS hosted service listening on ${process.env.SHIPOS_HOST || '127.0.0.1'}:${app.port}`)
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => void app.close().then(() => process.exit(0)))

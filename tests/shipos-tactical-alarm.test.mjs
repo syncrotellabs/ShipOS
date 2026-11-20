@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
-test('ShipOS keeps asteroid caution alarms and uses clickable dots without generic subgrid clutter', async () => {
+test('ShipOS keeps asteroid caution alarms and uses clickable markers without generic subgrid clutter', async () => {
   const source = await readFile(new URL('../src/ShipOSPage.tsx', import.meta.url), 'utf8')
   const styles = await readFile(new URL('../src/ShipOSPage.css', import.meta.url), 'utf8')
   const envelopeStart = source.indexOf('function contactDefenseEnvelope')
@@ -17,7 +17,15 @@ test('ShipOS keeps asteroid caution alarms and uses clickable dots without gener
   assert.doesNotMatch(envelopeSource, /hostile threat envelope|asteroid caution envelope/)
   assert.match(labelSource, /contact\.kind === 'asteroid' \|\| isGenericSubgridContact\(contact\)\) return false/)
   assert.match(source, /function createContactDotMarker\(color: string, selected = false\)/)
-  assert.match(source, /if \(contact\.kind !== 'body'\) \{\s+const marker = createContactDotMarker\(contactColor, isSelected\)/)
+  assert.match(source, /function createGpsCrosshairMarker\(color: string, selected = false\)/)
+  assert.match(source, /const marker = contact\.kind === 'gps'[\s\S]*createGpsCrosshairMarker\(contactColor, isSelected\)[\s\S]*createContactDotMarker\(contactColor, isSelected\)/)
+  assert.match(source, /Numpad9: 'asteroids'/)
+  assert.match(source, /Numpad8: 'neutral'/)
+  assert.match(source, /Numpad7: 'hostile'/)
+  assert.match(source, /Numpad6: 'gpsWaypoints'/)
+  assert.match(source, /event\.target\.closest\('input, textarea, select, \[contenteditable="true"\]'\)/)
+  assert.match(source, /function contactAlwaysVisible\(contact: ShipContact\) \{\s+return isFriendlyContact\(contact\)/)
+  assert.match(source, /function memoryContactAlwaysVisible\(contact: EncounterMemoryContact\) \{\s+return contact\.iff === 'friendly' \|\| contact\.iff === 'owned'/)
   assert.match(source, /function isGenericSubgridName/)
   assert.doesNotMatch(source, /createAsteroidMapClusters/)
   assert.match(source, /hitArea\.userData\.contactId = contact\.id/)

@@ -20,11 +20,15 @@ a { color: #97e7cb; }
 .betaConnection { margin-left: auto; font: 11px ui-monospace, monospace; color: #e5b779; white-space: nowrap; }
 .betaConnection::before { content: '●'; margin-right: 8px; }
 .betaConnection.live { color: #81dab0; }
+.betaConnection.snapshot { color: #8fc7de; }
+.betaTerminalToggle { min-width: 44px; min-height: 40px; padding: 0; border-color: #46636b; background: #101d24; color: #9fe8d0; font: 700 18px/1 ui-monospace, monospace; }
+.betaTerminalToggle[aria-expanded="true"] { border-color: #8ce6c7; background: #193a31; box-shadow: 0 0 18px #63d6ad33; }
 .betaHeader.telemetry .betaBrand { font-size: 40.6px; }
 .betaHeader.telemetry .betaBrandMeta small { font-size: 12.6px; }
 .betaHeader.telemetry nav button { font-size: 22.4px; }
 .betaHeader.telemetry nav small { font-size: 12.6px; }
 .betaHeader.telemetry .betaConnection { font-size: 15.4px; }
+.betaHeader.telemetry .betaTerminalToggle { font-size: 25.2px; }
 .betaNotice.telemetry { font-size: 19.6px; }
 .betaFooter.telemetry { font-size: 15.4px; }
 .betaStatus { display: flex; justify-content: space-between; gap: 18px; color: #8ca2ab; padding: 12px 32px; font: 11px/1.6 ui-monospace, monospace; }
@@ -84,6 +88,28 @@ a { color: #97e7cb; }
 .betaDialog p { font: 600 15px/1.7 var(--shipos-tech-font); color: #b6cbce; }
 .betaDialog strong { color: #ecd0a5; }
 .betaDialog button { width: 100%; margin-top: 14px; }
+.betaAiTerminal { position: fixed; z-index: 100; inset: 0 0 auto; display: grid; grid-template-rows: auto minmax(0,1fr) auto; height: min(68dvh,680px); box-sizing: border-box; overflow: hidden; border: 0; border-bottom: 1px solid #66d9b4; background: #050d0eeb; color: #c8f5e5; box-shadow: 0 24px 70px #000c, inset 0 -1px #b5ffe733; backdrop-filter: blur(12px); font: 15px/1.45 ui-monospace, "SFMono-Regular", Consolas, monospace; }
+.betaAiTerminal > header { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 12px 16px; border-bottom: 1px solid #294d48; background: #0b1919; }
+.betaAiTerminal > header > div { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.betaAiTerminal > header strong { color: #89f0cb; letter-spacing: 1px; white-space: nowrap; }
+.betaAiTerminal > header span { overflow: hidden; color: #86a9a4; font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.betaAiTerminal > header button { min-width: 42px; min-height: 34px; padding: 5px 10px; font: inherit; }
+.betaAiTerminalLog { overflow: auto; padding: 18px 20px 28px; scrollbar-color: #426e66 #071111; }
+.betaAiTerminalBoot { margin: 0 0 22px; color: #648c86; font-size: 12px; letter-spacing: .4px; }
+.betaAiTerminalLog article { display: grid; grid-template-columns: 78px minmax(0,1fr); gap: 10px; margin: 0 0 16px; }
+.betaAiTerminalLog article b { color: #87e8c7; }
+.betaAiTerminalLog article.user b { color: #e6c589; }
+.betaAiTerminalLog article p { margin: 0; overflow-wrap: anywhere; color: #d7eee8; white-space: pre-wrap; }
+.betaAiTerminalLog article.user p { color: #eadcc2; }
+.betaAiTerminalBusy { color: #8ed8bf; }
+.betaAiTerminalBusy span { animation: betaTerminalBlink .8s steps(1,end) infinite; }
+.betaAiTerminalError { padding: 10px 12px; border-left: 2px solid #ff9f7c; background: #351916; color: #ffc2aa; }
+.betaAiTerminal > form { display: grid; grid-template-columns: auto minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 12px 16px; border-top: 1px solid #294d48; background: #081313; }
+.betaAiTerminal > form label { color: #e6c589; font-weight: 700; }
+.betaAiTerminal > form textarea { width: 100%; min-height: 48px; max-height: 120px; box-sizing: border-box; resize: vertical; border-color: #355b55; background: #020707; color: #e3f8f1; font: inherit; }
+.betaAiTerminal > form textarea::placeholder { color: #58726e; }
+.betaAiTerminal > form button { min-height: 48px; font: inherit; }
+@keyframes betaTerminalBlink { 0%,45% { opacity: 1; } 46%,100% { opacity: 0; } }
 .betaFooter { padding: 24px; text-align: center; font: 11px/1.7 ui-monospace, monospace; color: #819da8; }
 .betaFlightDetail { margin-top: 10px; }
 .betaFocusBar { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 12px 0 18px; padding: 16px; border: 1px solid #38545c; border-radius: 10px; background: #102127; }
@@ -123,4 +149,11 @@ a { color: #97e7cb; }
   .betaConfiguration > summary small { display: block; margin: 8px 0 0 14px; }
   .betaMission { padding: 20px; margin: 14px; }
   .betaDevice { flex-wrap: wrap; }
+  .betaAiTerminal { height: 82dvh; }
+  .betaAiTerminal > header { padding: 10px 12px; }
+  .betaAiTerminal > header span { display: none; }
+  .betaAiTerminalLog { padding: 14px 12px 22px; }
+  .betaAiTerminalLog article { grid-template-columns: 1fr; gap: 3px; }
+  .betaAiTerminal > form { grid-template-columns: auto minmax(0,1fr); padding: 10px 12px; }
+  .betaAiTerminal > form button { grid-column: 2; }
 }

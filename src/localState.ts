@@ -12,12 +12,13 @@ let conflict = false
 let serial = 0
 let timer: number | undefined
 let sessionRole: LocalSession['role'] = 'viewer'
+let hostedSession = false
 const localKeys = new Set([
   'shipos-current-position', 'shipos-last-telemetry-packet', 'shipos-telemetry-history',
   'shipos-contact-memory', 'shipos-contact-memory-visible', 'shipos-bridge-config',
   'shipos-display-preferences', 'shipos-alarm-sound-uplink-enabled', 'shipos-contact-search',
   'shipos-contact-sort', 'shipos-contact-filters', 'shipos-body-scale-mode', 'shipos-echomail-folder', 'shipos-echomail-search',
-  'shipos-planetary-chart-overrides',
+  'shipos-planetary-chart-overrides', 'shipos-map-camera-mode',
 ])
 const shared = (key: string) => key.startsWith('shipos-') && !key.startsWith('shipos-sync-') && !localKeys.has(key)
 export const profileStorage = {
@@ -26,6 +27,7 @@ export const profileStorage = {
   getItem(key: string) { return cache.get(key) ?? null },
   setItem(key: string, value: string) {
     cache.set(key, value)
+    if (hostedSession && shared(key)) return
     try { window.localStorage.setItem(prefix + key, value) } catch { notify('Browser cache full. Shared story records are still saved on the PC.') }
   },
   removeItem(key: string) { cache.delete(key); window.localStorage.removeItem(prefix + key) },
@@ -38,11 +40,16 @@ export async function localApi<T>(route: string, body?: unknown, method = 'POST'
     method, headers: { 'Content-Type': 'application/json', 'X-ShipOS-Client': 'local-beta' }, body: JSON.stringify(body),
   }) })
   const value = await response.json()
+  if (hostedSession && response.status === 401) {
+    cache.clear(); pending.clear(); conflict = true
+    window.dispatchEvent(new Event('shipos:access-lost'))
+  }
   if (!response.ok) throw Object.assign(new Error(value.error || `HTTP ${response.status}`), { status: response.status })
   return value as T
 }
 
-export function initializeLocalState(nextSession: LocalSession, state: WorldState) {
+export function initializeLocalState(nextSession: LocalSession, state: WorldState, hosted = false) {
+  hostedSession = hosted
   sessionRole = nextSession.role
   saved = state; prefix = `shipos-beta-v2:${state.worldId}:`
   cache.clear(); pending.clear(); conflict = false
@@ -59,6 +66,7 @@ export function initializeLocalState(nextSession: LocalSession, state: WorldStat
 
 function preserveDraft() {
   const draft = { format: 'shipos-local-backup-v1', ...saved, state: { ...saved.state, ...Object.fromEntries(pending) } }
+  if (hostedSession) return draft
   try { window.localStorage.setItem('shipos-beta-recovery', JSON.stringify(draft)) } catch { /* in-memory draft stays available */ }
   return draft
 }
