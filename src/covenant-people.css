@@ -1,0 +1,78 @@
+#root .shipOsFullPage .covenantPeople { --people-ink: #172637; --people-cream: #fff8e4; --people-cyan: #6bd8e8; --people-coral: #ff9986; --people-yellow: #ffe274; --people-mint: #bceac8; min-width: 0; color: var(--people-ink); }
+#root .shipOsFullPage .covenantPeople .covenantPeopleHeading { display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+#root .shipOsFullPage .covenantPeople .missionHeading h2 { color: var(--people-ink); font-size: clamp(28px, 3.5vw, 40px) !important; font-weight: 800; line-height: 1.1; }
+#root .shipOsFullPage .covenantPeople .missionHeading p { color: #35465a; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleEyebrow { margin: 0 0 8px; color: var(--people-ink); text-transform: uppercase; letter-spacing: .12em; font-size: .75em !important; font-weight: 800; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleNew { flex-shrink: 0; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleDisclosure { padding: 14px 18px; border: 2px solid var(--people-ink); border-radius: 10px; color: #24364b; line-height: 1.55; background: #e1f7f8; }
+#root .shipOsFullPage .covenantPeople button, #root .shipOsFullPage .covenantPeople .betaActions button, #root .shipOsFullPage .covenantPeople .missionSubnav button { padding: 10px 14px; border: 2px solid var(--people-ink); border-radius: 7px; background: var(--people-yellow); color: var(--people-ink); box-shadow: 3px 3px 0 var(--people-ink); font: inherit; font-weight: 800; cursor: pointer; }
+#root .shipOsFullPage .covenantPeople button:hover:not(:disabled), #root .shipOsFullPage .covenantPeople .betaActions button:hover:not(:disabled) { background: var(--people-cyan); }
+#root .shipOsFullPage .covenantPeople button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--people-ink); }
+#root .shipOsFullPage .covenantPeople .missionSubnav button { background: #fffdf5; box-shadow: 2px 2px 0 var(--people-ink); }
+#root .shipOsFullPage .covenantPeople .missionSubnav button[aria-pressed="true"] { background: var(--people-cyan); border-color: var(--people-ink); color: var(--people-ink); }
+#root .shipOsFullPage .covenantPeople .covenantPeopleToolbar { display: grid; gap: 14px; margin-top: 30px; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleToolbar .missionSubnav { margin: 0; gap: 10px; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleToolbar .missionSubnav button span { padding-left: 8px; color: #344658; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleToolbar > label { display: grid; gap: 6px; max-width: 430px; color: var(--people-ink); font-weight: 700; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleToolbar input, #root .shipOsFullPage .covenantPeople .missionEditor input, #root .shipOsFullPage .covenantPeople .missionEditor select, #root .shipOsFullPage .covenantPeople .missionEditor textarea { padding: 12px; font: inherit; font-weight: 500; width: 100%; min-width: 0; box-sizing: border-box; color: var(--people-ink); background: #fffdf5; border: 2px solid var(--people-ink); border-radius: 6px; }
+#root .shipOsFullPage .covenantPeople .missionEditor input[type="color"] { width: 100px; height: 46px; padding: 4px; }
+#root .shipOsFullPage .covenantPeople .missionEditor input::placeholder, #root .shipOsFullPage .covenantPeople .missionEditor textarea::placeholder, #root .shipOsFullPage .covenantPeople .covenantPeopleToolbar input::placeholder { color: #596773; opacity: 1; }
+#root .shipOsFullPage .covenantPeople .missionEditor label { color: var(--people-ink); font-weight: 700; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleTags { display: flex; flex-wrap: wrap; gap: 7px; margin: 16px 0; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleTags > span { padding: 4px 8px; color: var(--people-ink); background: var(--people-mint); border: 2px solid var(--people-ink); border-radius: 5px; font-size: .77em !important; font-weight: 800; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleTags > span:nth-child(even) { background: var(--people-yellow); }
+#root .shipOsFullPage .covenantPeople .covenantPeopleCards { gap: 22px; }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard, #root .shipOsFullPage .covenantPeople .covenantPersonFile, #root .shipOsFullPage .covenantPeople .covenantPeopleEditor { background: var(--people-cream); color: var(--people-ink); border: 3px solid var(--people-ink); border-radius: 12px; box-shadow: 5px 5px 0 var(--people-ink); }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard { position: relative; overflow: hidden; border-top: 9px solid var(--people-cyan); outline: 2px solid var(--people-ink); outline-offset: -2px; }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard:nth-child(3n + 2) { border-top-color: var(--people-coral); }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard:nth-child(3n) { border-top-color: var(--people-yellow); }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard .shipOsRecordIntro { align-items: center; }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard .shipOsRecordIntro p { margin: 4px 0; color: #35465a; }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard .shipOsRecordIntro h3 { overflow-wrap: anywhere; color: var(--people-ink); font-weight: 800; }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard .shipOsRecordIntro small { color: #4d5a65; font-weight: 700; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleCardBio { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: #35465a; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleCardLocation { color: #0b5461; font-weight: 800; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleCardQualifications { color: #465566; font-size: .88em !important; }
+#root .shipOsFullPage .covenantPeople .covenantPersonCard > button { margin-top: 6px; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFile { padding: 24px; margin: 24px 0; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFileTop { display: flex; gap: 18px; justify-content: space-between; align-items: start; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFileTop > button { flex-shrink: 0; background: #fffdf5; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFile h3, #root .shipOsFullPage .covenantPeople .covenantPeopleEditor h3 { margin: 8px 0; font-size: 1.65em !important; color: var(--people-ink); font-weight: 800; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFile h4 { font-size: 1.12em !important; color: var(--people-ink); margin: 24px 0 8px; font-weight: 800; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFile small { color: #465566; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFile p, #root .shipOsFullPage .covenantPeople .covenantPeopleEditor p { line-height: 1.6; overflow-wrap: anywhere; color: #35465a; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleBiography { white-space: pre-wrap; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; margin: 20px 0; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFacts > div { border: 2px solid var(--people-ink); border-radius: 7px; background: #e1f7f8; padding: 12px 14px; display: grid; gap: 7px; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFacts > div:nth-child(even) { background: #fff0bd; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFacts span { color: #465566; font-size: .85em !important; }
+#root .shipOsFullPage .covenantPeople .covenantPersonFacts strong { color: var(--people-ink); overflow-wrap: anywhere; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleQualifications { display: flex; flex-wrap: wrap; gap: 8px 24px; padding-left: 20px; margin-bottom: 24px; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleQualifications li { color: #35465a; overflow-wrap: anywhere; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleAdvanced { border-top: 2px dashed #637782; margin-top: 24px; padding-top: 18px; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleAdvanced > summary { cursor: pointer; color: var(--people-ink); line-height: 1.5; font-weight: 800; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleAdvanced > p { color: #465566; line-height: 1.6; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleContractList, #root .shipOsFullPage .covenantPeople .covenantPeopleHistory { list-style: none; padding: 0; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleContractList li { display: flex; align-items: start; justify-content: space-between; gap: 16px; padding: 15px 0; border-bottom: 1px solid #b4beb8; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleContractList li > div { display: grid; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleContractList li span { color: #465566; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleContractStatus { flex-shrink: 0; font-size: .85em !important; text-transform: capitalize; font-weight: 700; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleHistory li { border-left: 3px solid var(--people-coral); padding: 0 0 14px 16px; margin-top: 16px; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleHistory li > span { font-size: .85em !important; color: #465566; font-weight: 700; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleHistory p { margin: 7px 0 0; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleHire { background: #e0f4df; border: 2px solid var(--people-ink); padding: 18px; border-radius: 8px; margin-top: 20px; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleRelease { background: #ffe4d3; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleHire h4 { margin-top: 0; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleError { padding: 12px; color: #5d2518; background: #ffe0d3; border: 2px solid #8c3c25; border-radius: 6px; font-weight: 700; }
+#root .shipOsFullPage .covenantPeople .betaNotice { background: #e1f5db; color: #25452d; border: 2px solid #30563a; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleEmpty { text-align: center; padding: 40px 20px; border: 3px dashed var(--people-ink); color: #465566; background: var(--people-cream); border-radius: 12px; margin-top: 24px; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleEmpty h3 { color: var(--people-ink); font-weight: 800; }
+#root .shipOsFullPage .covenantPeople .covenantPeopleEmpty p { max-width: 640px; margin: 12px auto 0; line-height: 1.6; }
+#root .shipOsFullPage .covenantPeople h3:focus, #root .shipOsFullPage .covenantPeople :is(button, input, select, textarea, summary):focus-visible { outline: 3px solid #006f85; outline-offset: 5px; }
+#root .shipOsFullPage .covenantPeople button:disabled, #root .shipOsFullPage .covenantPeople input:disabled, #root .shipOsFullPage .covenantPeople select:disabled { opacity: 1; color: #465566; background: #e0e3df; border-color: #697683; cursor: not-allowed; box-shadow: none; }
+@media (max-width: 680px) {
+  #root .shipOsFullPage .covenantPeople .covenantPeopleHeading, #root .shipOsFullPage .covenantPeople .covenantPersonFileTop { align-items: stretch; flex-direction: column; }
+  #root .shipOsFullPage .covenantPeople .covenantPersonFile { padding: 18px; }
+  #root .shipOsFullPage .covenantPeople .covenantPeopleContractList li { flex-direction: column; gap: 8px; }
+  #root .shipOsFullPage .covenantPeople .covenantPeopleToolbar > label { max-width: none; }
+}

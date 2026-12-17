@@ -1,3 +1,11 @@
+# ShipOS 0.2.0-beta.15 Covenant charter dispatch
+
+- Private Mission Control now includes Covenant Space Flight Control: vessel registration, offered services, multi-stop itinerary, route-matched simulated requests, per-leg capacity and a voyage manifest.
+- Persistent linked people profiles support authored/generated contacts, hiring terms, qualifications, biography, portraits and retained booking history. Existing crew, passengers, quarters and independent missions remain available.
+- Passenger/medical bookings reserve real designated berths; medical work requires a hired doctor profile. Delivery and ledger payment are explicit captain actions, not game commands.
+- Covie and a cheerful comic-book visual theme belong to the charter workspace only. Telemetry styling and public-read-only access remain unchanged.
+- See [Covenant operations](COVENANT.md) for setup, data migration and capability boundaries. This source change does not require a telemetry-mod update.
+
 # ShipOS 0.2.0-beta.14 browser alarm tones and public flight view
 
 Date: 2026-12-17. App/helper update; telemetry mod **2026.12.17.5** is unchanged.

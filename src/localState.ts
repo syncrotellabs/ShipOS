@@ -28,7 +28,7 @@ export const profileStorage = {
   setItem(key: string, value: string) {
     cache.set(key, value)
     if (hostedSession && shared(key)) return
-    try { window.localStorage.setItem(prefix + key, value) } catch { notify('Browser cache full. Shared story records are still saved on the PC.') }
+    try { window.localStorage.setItem(prefix + key, value) } catch { notify('Browser cache full. Shared mission records are still saved on the host.') }
   },
   removeItem(key: string) { cache.delete(key); window.localStorage.removeItem(prefix + key) },
 }
@@ -88,14 +88,14 @@ export async function synchronize() {
       const result = await localApi<WorldState>('/api/state', { worldId: saved.worldId, expectedRevision: saved.revision, state }, 'PUT')
       saved = result
       for (const [key, value] of changes) if (JSON.stringify(pending.get(key)) === JSON.stringify(value)) pending.delete(key)
-      notify(pending.size ? 'Saving local story…' : `Saved on this PC · revision ${saved.revision}`)
+      notify(pending.size ? 'Saving mission records…' : `Saved on this host · revision ${saved.revision}`)
     } else {
       const before = serial
       const result = await localApi<WorldState>('/api/state')
       if (result.worldId !== saved.worldId) {
         if (pending.size) preserveDraft()
         conflict = true
-        notify('The game world changed. Reload to open its separate story. Any unsaved draft is preserved.')
+        notify('The game world changed. Reload to open its separate mission records. Any unsaved draft is preserved.')
         return
       }
       if (result.revision !== saved.revision) {
@@ -108,7 +108,7 @@ export async function synchronize() {
         }
         hydrate([...keys])
       }
-      notify(`Saved on this PC · revision ${saved.revision}`)
+      notify(`Saved on this host · revision ${saved.revision}`)
     }
   } catch (error) {
     const status = (error as { status?: number }).status
@@ -151,12 +151,12 @@ export function usePersistentState<T>(key: string, initialValue: T): readonly [T
       return
     }
     if (shared(key) && conflict) {
-      notify('Editing paused. Download your draft and reload the saved story.')
+      notify('Editing paused. Download your draft and reload the saved mission records.')
       return
     }
     current.current = next; setValue(next)
     profileStorage.setItem(key, JSON.stringify(next))
-    if (shared(key)) { pending.set(key, next); serial++; hydrate([key]); notify('Saving local story…') }
+    if (shared(key)) { pending.set(key, next); serial++; hydrate([key]); notify('Saving mission records…') }
   }, [key])
   return [value, update] as const
 }

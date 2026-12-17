@@ -8,6 +8,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validStateField } from '../runtime/validate.mjs'
+import { validateCovenantState } from '../runtime/covenant-domain.mjs'
 import { validatePacket } from '../runtime/server.mjs'
 import { publicFlightSnapshot, publicFlightAsset } from './public-flight.mjs'
 
@@ -48,6 +49,7 @@ function validateState(state) {
   for (const [key, value] of Object.entries(state)) {
     if (!/^shipos-[a-z0-9-]{1,90}$/.test(key) || key.startsWith('shipos-sync-') || !validStateField(key, value)) throw fail(400, `Invalid record structure in ${key}.`)
     if (key === 'shipos-quarters') validateQuartersState(value)
+    if (key === 'shipos-covenant') { const issues = validateCovenantState(value); if (issues.length) throw fail(400, issues[0]) }
     if (JSON.stringify(value).length > 3_000_000) throw fail(413, 'A ShipOS field is too large.')
   }
   if (JSON.stringify(state).length > 12_000_000) throw fail(413, 'ShipOS state exceeds the 12 MB limit.')
@@ -260,7 +262,7 @@ export async function createHostedShipOsServer(options = {}) {
         if (route === '/api/status' && req.method === 'GET') {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
-          return json(res, 200, { version: '0.2.0-beta.14', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          return json(res, 200, { version: '0.2.0-beta.15', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()

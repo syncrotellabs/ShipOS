@@ -6,7 +6,9 @@ const tree = ts.createSourceFile('ShipOSPage.tsx', source, ts.ScriptTarget.Lates
 const aliases = new Map()
 const quartersTree = ts.createSourceFile('quarters.ts', fs.readFileSync(new URL('../src/quarters.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
 const damageTree = ts.createSourceFile('damage.ts', fs.readFileSync(new URL('../src/damage.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-for (const file of [tree, quartersTree, damageTree]) for (const statement of file.statements) if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type)
+const covenantSource = fs.readFileSync(new URL('../src/covenant.ts', import.meta.url), 'utf8')
+const covenantTree = ts.createSourceFile('covenant.ts', covenantSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+for (const file of [tree, quartersTree, damageTree, covenantTree]) for (const statement of file.statements) if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type)
 function schema(node, depth = 0) {
   if (!node || depth > 20) throw Error('Cannot resolve persistent state type.')
   if (node.kind === ts.SyntaxKind.StringKeyword) return { type: 'string' }
@@ -36,4 +38,6 @@ function walk(node) {
 walk(tree)
 state['shipos-mission'] = { type: 'object', fields: { title: { type: 'string' }, goal: { type: 'string' }, startedAt: { type: 'string' } } }
 fs.writeFileSync(new URL('../runtime/state-schema.json', import.meta.url), JSON.stringify(state, null, 2) + '\n')
+// Ship the same semantic rules to both servers without depending on source TS at runtime.
+fs.writeFileSync(new URL('../runtime/covenant-domain.mjs', import.meta.url), '// Generated from src/covenant.ts by pnpm schema. Do not edit.\n' + ts.transpileModule(covenantSource, { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext } }).outputText)
 console.log(`Generated ${Object.keys(state).length} state schemas.`)

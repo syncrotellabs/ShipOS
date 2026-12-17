@@ -2,6 +2,9 @@ import { usePersistentState, localApi } from './localState'
 import { useSharedNavigation } from './navigation'
 import { RecordEditor } from './RecordEditor'
 import { MissionWorkspace } from './MissionWorkspace'
+import { CovenantConsole } from './CovenantConsole'
+import { createCovenantState, validateCovenantState, type CovenantState } from './covenant'
+import { reconcileCrewEdit } from './covenantBridge'
 import { Quarters } from './Quarters'
 import type { BedScan, QuartersState } from './quarters'
 import { buildMissionOpportunities, isHiredCrew } from './missions'
@@ -277,7 +280,7 @@ export type JobRecord = {
   settledAt?: number
 }
 
-type PassengerFile = {
+export type PassengerFile = {
   id: string
   jobId: string
   name: string
@@ -6045,6 +6048,13 @@ export function ShipOSPage({
   const [cargoItems, setCargoItems] = usePersistentState<CargoItem[]>('shipos-cargo-items', initialCargo)
   const [jobRecords, setJobRecords] = usePersistentState<JobRecord[]>('shipos-job-records', initialJobs)
   const [passengerFiles, setPassengerFiles] = usePersistentState<PassengerFile[]>('shipos-passenger-files', initialPassengerFiles)
+  const [covenantState, setCovenantState] = usePersistentState<CovenantState>('shipos-covenant', createCovenantState())
+  const [covenantRecordError, setCovenantRecordError] = useState('')
+  const updateCrewRecords: Dispatch<SetStateAction<CrewMember[]>> = action => {
+    const next = typeof action === 'function' ? action(crewMembers) : action
+    const linked = reconcileCrewEdit(covenantState, crewMembers, next)
+    setCrewMembers(next); setCovenantState(linked); setCovenantRecordError('')
+  }
   const [quarters, setQuarters] = usePersistentState<QuartersState>('shipos-quarters', { sections: [], assignments: [] })
   const [bankEntries, setBankEntries] = usePersistentState<BankEntry[]>('shipos-bank-entries', createInitialBankEntries())
   const [waves, setWaves] = usePersistentState<Wave[]>('shipos-waves', createInitialWaves())
@@ -7718,12 +7728,14 @@ export function ShipOSPage({
     const existing = normalizedCrewMembers.find((member) => member.id === editingCrewId)
     if (!existing) return
     const updated = crewMemberFromDraft(crewEditDraft, existing)
-    setCrewMembers((current) => current.map((member) => member.id === editingCrewId ? updated : member))
+    try { updateCrewRecords(current => current.map(member => member.id === editingCrewId ? updated : member)) }
+    catch (error) { setCovenantRecordError((error as Error).message); return }
     appendLog('PERSONNEL', `Updated personnel record for ${updated.name}.`)
     cancelEditingCrewMember()
   }
 
   const removeCrewMember = (member: CrewMember) => {
+    if (covenantState.people.some(person => person.crewId === member.id)) { setFocusNotice('This person has a Covenant profile. Manage their availability in Covenant → People; their contact and voyage history are retained.'); return }
     setCrewMembers((current) => current.filter((item) => item.id !== member.id))
     if (editingCrewId === member.id) cancelEditingCrewMember()
     appendLog('PERSONNEL', `Removed personnel record for ${member.name}.`)
@@ -7830,13 +7842,18 @@ export function ShipOSPage({
     const existing = passengerFiles.find((file) => file.id === editingPassengerId)
     if (!existing) return
     const updated = passengerFileFromDraft(passengerEditDraft, existing)
+    const linked = { ...covenantState, people: covenantState.people.map(person => person.passengerId === updated.id ? { ...person, name: updated.name, biography: updated.notes, portraitId: updated.portraitId } : person) }
+    const issues = validateCovenantState(linked)
+    if (issues.length) { setCovenantRecordError(issues[0]); return }
     setPassengerFiles((current) => current.map((file) => file.id === editingPassengerId ? updated : file))
+    setCovenantState(linked); setCovenantRecordError('')
     setSelectedJobId(updated.jobId)
     appendLog('JOBS', `Updated passenger file ${updated.name}.`)
     cancelEditingPassengerFile()
   }
 
   const deletePassengerFile = (file: PassengerFile) => {
+    if (covenantState.people.some(person => person.passengerId === file.id)) { setFocusNotice('This passenger has Covenant contract history. Complete or cancel the booking in Covenant → Manifest; their contact history is retained.'); return }
     setPassengerFiles((current) => current.filter((item) => item.id !== file.id))
     if (editingPassengerId === file.id) cancelEditingPassengerFile()
     appendLog('JOBS', `Deleted passenger file ${file.name}.`)
@@ -10289,6 +10306,7 @@ export function ShipOSPage({
   </>
   return (
     <main className={`shipOsFullPage${isNavigationExperience ? ' shipOsNavigationExperience' : ''}`} style={shipOsDisplayStyle}>
+      {isNavigationExperience && <>
       {!isNavigationExperience && <header className="shipOsTopBar">
         <div>
           <span>Local single-player beta</span>
@@ -10426,9 +10444,33 @@ export function ShipOSPage({
         </div>}
       </details>
 
+      </>}
+      {!isNavigationExperience && focusNotice && <p role="status" className="betaNotice">{focusNotice}</p>}
+      {!isNavigationExperience && covenantRecordError && <p className="betaNotice" role="alert">Personnel changes were not saved: {covenantRecordError}</p>}
       {!isNavigationExperience && <fieldset className="betaStoryFields"><MissionWorkspace requestedTool={requestedTool}
         worldId={worldId || 'unassigned-world'} hosted={isHostedTelemetry} readOnly={readOnly}
-        jobs={jobRecords} setJobs={setJobRecords} crew={normalizedCrewMembers} setCrew={setCrewMembers}
+        jobs={jobRecords} setJobs={setJobRecords} crew={normalizedCrewMembers} setCrew={updateCrewRecords}
+        dispatch={(openQuarters, openCrew) => <CovenantConsole
+          state={covenantState} setState={setCovenantState} worldId={isHostedTelemetry ? lastTelemetryPacket?.worldId || worldId || 'unassigned-world' : worldId || 'unassigned-world'} readOnly={readOnly} hosted={isHostedTelemetry}
+          crew={crewMembers} setCrew={setCrewMembers} passengers={passengerFiles} setPassengers={setPassengerFiles} quarters={quarters}
+          contacts={allContacts.filter(contact => !/hostile|enemy/i.test(contact.relationship || ''))}
+          position={lastTelemetryPacket && Date.now() - Date.parse(lastTelemetryPacket.stamp || '') < 30000 ? currentPosition : null}
+          shipName={lastTelemetryPacket?.bedScan?.shipName || lastTelemetryPacket?.ship} shipId={lastTelemetryPacket?.bedScan?.shipId} cruiseSpeed={Number(cruiseSpeedDraft) || 100}
+          portraits={[...portraitOptions.map(option => ({ id: option.id, label: option.label })), ...generatedPortraits.map(option => ({ id: option.id, label: option.name }))]}
+          portrait={id => <PortraitTile portraitId={id} customPortraits={generatedPortraits} />}
+          onNavigate={async stop => {
+            if (readOnly) return false
+            const ok = await sharedNavigation.publish({ destination: { id: stop.contactId || stop.id, name: stop.name, kind: 'gps', x: stop.x, y: stop.y, z: stop.z }, cruiseSpeed: Number(cruiseSpeedDraft) || 100 })
+            if (ok) appendLog('COVENANT', `Projected itinerary stop ${stop.name}. Shared destination updated; no autopilot action.`)
+            return ok
+          }}
+          onRecordPayout={contract => {
+            const id = `bank-covenant-${contract.id}`
+            setBankEntries(current => current.some(entry => entry.id === id) ? current : [{ id, date: currentIsoDate(), kind: 'income', vendor: 'Covenant Space Flight Control', category: 'Charter settlement', amount: contract.payout, recurring: false, notes: `${contract.title} · ${contract.originName} → ${contract.destinationName}. Simulated contract; ShipOS ledger only. No game credits moved.` }, ...current])
+            appendLog('COVENANT', `Recorded ${contract.payout.toLocaleString()} cr for ${contract.title}. ShipOS ledger only.`)
+          }}
+          onOpenCrew={() => openCrew()} onOpenQuarters={openQuarters} log={appendLog}
+        />}
         opportunities={missionOpportunities} balance={operatingBalance} payroll={personnelPayroll}
         portraits={[...portraitOptions.map(option => ({ id: option.id, label: option.label })), ...generatedPortraits.map(option => ({ id: option.id, label: option.name }))]}
         portrait={id => <PortraitTile portraitId={id} customPortraits={generatedPortraits} />}
@@ -10478,6 +10520,7 @@ export function ShipOSPage({
               <h2>{openPersonnelCrewMember?.name ?? openPersonnelPassenger?.name}</h2>
               <button type="button" aria-label="Close personnel file" onClick={closePersonnelFile}>Close</button>
             </header>
+            {covenantRecordError && <p className="betaNotice" role="alert">Changes were not saved: {covenantRecordError}</p>}
             {openPersonnelCrewMember && renderCrewForm(
               crewEditDraft,
               setCrewEditDraft,

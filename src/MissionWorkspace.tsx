@@ -7,7 +7,7 @@ import { NpcDeployment } from './NpcDeployment'
 type Section = 'overview' | 'missions' | 'people' | 'quarters' | 'ship' | 'comms' | 'records'
 type Tool = 'captain' | 'firstOfficer' | 'crew' | 'flight' | 'engineering' | 'security' | 'medical' | 'steward' | 'surveyAid' | 'chronicle' | 'metagame' | 'bank'
 type SpawnRequest = { id: string; crewId: string; status: string; message: string; entityId?: string }
-const sectionNames: Record<Section, string> = { overview: 'Mission control', missions: 'Missions', people: 'Contacts & crew', quarters: 'Quarters', ship: 'Ship & supplies', comms: 'Assistant & comms', records: 'Records' }
+const sectionNames: Record<Section, string> = { overview: 'Covenant dispatch', missions: 'Independent missions', people: 'Crew deployment', quarters: 'Quarters', ship: 'Ship & supplies', comms: 'Assistant & comms', records: 'Records' }
 const roleNames = { CREW: 'Crew companion', REPAIR: 'Repair helper', COMBAT: 'Combat helper', SCAVENGER: 'Scavenger' } as const
 
 export function MissionWorkspace(props: {
@@ -19,6 +19,7 @@ export function MissionWorkspace(props: {
   renderTool: (tool: Tool) => ReactNode; route: (job: JobRecord) => void; settle: (job: JobRecord) => void
   openProfile: (member: CrewMember) => void; log: (system: string, entry: string) => void
   recordEditors: ReactNode
+  dispatch?: (openQuarters: () => void, openCrew: () => void) => ReactNode
   quarters: ReactNode
   requestedTool: { id: Tool | 'navigation' | 'telemetry' | 'logs'; sequence: number } | null
 }) {
@@ -49,7 +50,8 @@ export function MissionWorkspace(props: {
   }, [props.hosted, props.worldId])
   const active = props.jobs.filter(job => !['Complete', 'On Hold'].includes(job.status))
   const hire = (member: CrewMember) => {
-    props.setCrew(current => current.map(item => item.id === member.id ? hireContact(item) : item))
+    try { props.setCrew(current => current.map(item => item.id === member.id ? hireContact(item) : item)) }
+    catch (error) { setNotice((error as Error).message); return }
     props.log('CREW', `Hired ${member.name} as ${member.role}. NPC deployment is a separate, confirmed game action.`)
     setNotice(`${member.name} hired. Wage recorded in ShipOS; no in-game credits were moved. You can now request an NPC spawn.`)
   }
@@ -64,14 +66,15 @@ export function MissionWorkspace(props: {
   return <section className="missionWorkspace" aria-label="Ship mission management">
     <nav className="missionNavigation" aria-label="Mission sections">{(Object.keys(sectionNames) as Section[]).map(id => <button type="button" key={id} aria-current={section === id ? 'page' : undefined} onClick={() => { setSection(id); setNotice(''); if (id === 'ship') setTool('engineering'); if (id === 'records') setTool('chronicle') }}>{sectionNames[id]}</button>)}</nav>
     {section === 'quarters' && props.quarters}
+    {section === 'overview' && props.dispatch?.(() => setSection('quarters'), () => { setSection('people'); setShowHired(true) })}
     <fieldset className="betaStoryFields" disabled={props.readOnly}>
     {notice && <p role="status" className="betaNotice">{notice}</p>}
-    {section === 'overview' && <>
+    {section === 'overview' && <details className="missionAdvanced"><summary>Ship readiness & independent opportunities</summary>
       <div className="missionMetrics"><span><b>{active.length}</b> open missions</span><span><b>{props.crew.filter(isHiredCrew).length}</b> hired crew</span><span><b>{props.crew.filter(member => !isHiredCrew(member)).length}</b> available contacts</span><span><b>{props.balance.toLocaleString()} cr</b> ShipOS ledger</span></div>
       <header className="missionHeading"><h2>What can I do next?</h2><p>Actions based on your missions, contacts, ship readings, and recorded needs. Each one explains why it matters.</p></header>
       <div className="missionCards">{props.opportunities.map(item => <article key={item.id} className="shipOsPanel missionOpportunity"><small>{item.evidence}</small><h3>{item.title}</h3><p>{item.reason}</p><h4>Why should I care?</h4><p>{item.benefit}</p><button type="button" onClick={() => openOpportunity(item)}>{item.action === 'mission' ? 'Plan this mission' : item.action === 'hire' ? 'Review contacts' : 'Review next step'}</button></article>)}</div>
       {!props.opportunities.length && <p className="betaNotice">No outstanding recommendations. Add a mission or contact, or connect live telemetry to find destinations to inspect.</p>}
-    </>}
+    </details>}
     {section === 'missions' && <>
       <header className="missionHeading"><h2>Missions</h2><p>Define the purpose, destination, and completion criteria before you depart.</p><button type="button" onClick={() => setJobEdit(newMission())}>New mission</button></header>
       {jobEdit && <form className="shipOsPanel missionEditor" onSubmit={event => {
@@ -94,7 +97,7 @@ export function MissionWorkspace(props: {
       <header className="missionHeading"><h2>Contacts & crew</h2><p>A profile is a contact first. Hire them to your roster, then deploy their NPC through AiEnabled.</p><div className="betaActions"><button type="button" aria-pressed={!showHired} onClick={() => setShowHired(false)}>Available contacts</button><button type="button" aria-pressed={showHired} onClick={() => setShowHired(true)}>Hired crew</button><button type="button" onClick={() => setContactEdit(newContact())}>New contact</button></div></header>
       <p className="betaNotice">{props.hosted ? 'NPC spawning is local-only. Open the helper on your ShipOS computer; the website is a telemetry viewer, not a game-control channel.' : spawnState.reason} Wages are tracked in ShipOS only.</p>
       {deploymentId && !props.hosted && <NpcDeployment key={props.worldId + deploymentId} worldId={props.worldId} crewId={deploymentId} close={() => setDeploymentId(null)} onRequested={result => { setSpawnState(current => ({ ...current, requests: [result, ...current.requests.filter(item => item.id !== result.id)] })); setNotice(result.message) }} />}
-      {contactEdit && <form className="shipOsPanel missionEditor" onSubmit={event => { event.preventDefault(); if (!contactEdit.name.trim() || !contactEdit.role.trim()) return; props.setCrew(current => current.some(member => member.id === contactEdit.id) ? current.map(member => member.id === contactEdit.id ? contactEdit : member) : [...current, contactEdit]); props.log('CONTACTS', `Saved contact ${contactEdit.name}.`); setContactEdit(null) }}><h3>Contact profile</h3><div className="missionFormGrid">
+      {contactEdit && <form className="shipOsPanel missionEditor" onSubmit={event => { event.preventDefault(); if (!contactEdit.name.trim() || !contactEdit.role.trim()) return; try { props.setCrew(current => current.some(member => member.id === contactEdit.id) ? current.map(member => member.id === contactEdit.id ? contactEdit : member) : [...current, contactEdit]) } catch (error) { setNotice((error as Error).message); return } props.log('CONTACTS', `Saved contact ${contactEdit.name}.`); setContactEdit(null) }}><h3>Contact profile</h3><div className="missionFormGrid">
         <label>Name<input required maxLength={80} value={contactEdit.name} onChange={event => setContactEdit({ ...contactEdit, name: event.target.value })} /></label>
         <label>Job / specialty<input required maxLength={120} value={contactEdit.role} onChange={event => setContactEdit({ ...contactEdit, role: event.target.value })} /></label>
         <label>Monthly wage<input type="number" min="0" step="any" value={contactEdit.rateMonthly || 0} onChange={event => setContactEdit({ ...contactEdit, rateMonthly: Math.max(0, Number(event.target.value)) })} /></label>

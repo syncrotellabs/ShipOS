@@ -1,0 +1,133 @@
+/* Covenant is a cheerful dispatch subapp. These rules never target telemetry. */
+#root .shipOsFullPage .covenant{ --shipos-ui-font-size: 18px; --shipos-ui-font-body: 18px; --shipos-ui-font-small: 15px; --shipos-ui-font-heading: 38px; --cv-ink: #172637; --cv-cream: #fff8e4; --cv-cyan: #6bd8e8; --cv-coral: #ff9986; --cv-yellow: #ffe274; --cv-mint: #bceac8; display: grid; gap: 24px; padding: 22px; border: 3px solid var(--cv-ink); border-radius: 14px; color: var(--cv-ink); background-color: #f6edce; background-image: radial-gradient(#17263712 .8px, transparent .8px); background-size: 8px 8px; font-size: 18px !important; line-height: 1.45; }
+#root .shipOsFullPage .covenant *, #root .shipOsFullPage .covenant *::before, #root .shipOsFullPage .covenant *::after{ box-sizing: border-box; }
+#root .shipOsFullPage .covenant :is(h2, h3, h4, p){ margin: 0; }
+#root .shipOsFullPage .covenant h2{ font-size: clamp(30px, 3vw, 43px) !important; font-weight: 700; line-height: 1.05; color: var(--cv-ink); letter-spacing: -.02em; }
+#root .shipOsFullPage .covenant h3{ font-size: 27px !important; font-weight: 700; line-height: 1.15; color: var(--cv-ink); }
+#root .shipOsFullPage .covenant h4{ font-size: 21px !important; color: var(--cv-ink); }
+#root .shipOsFullPage .covenant :is(button, input, select, textarea){ font: inherit; color: var(--cv-ink); }
+#root .shipOsFullPage .covenant :is(input, select, textarea){ min-width: 0; width: 100%; border: 2px solid var(--cv-ink); border-radius: 6px; background: #fffdf5; padding: 9px 11px; }
+#root .shipOsFullPage .covenant textarea{ resize: vertical; min-height: 95px; }
+#root .shipOsFullPage .covenant label{ display: grid; align-content: start; gap: 6px; min-width: 0; color: #283c4a; font-size: 17px !important; font-weight: 600; }
+#root .shipOsFullPage .covenant button{ border: 2px solid var(--cv-ink); border-radius: 6px; background: var(--cv-cyan); padding: 9px 15px; cursor: pointer; line-height: 1.25; font-weight: 600; box-shadow: 2px 2px 0 var(--cv-ink); transition: background-color .12s; }
+#root .shipOsFullPage .covenant button:hover:not(:disabled){ background: #a6eaf1; }
+#root .shipOsFullPage .covenant button:active:not(:disabled){ box-shadow: none; transform: translate(1px, 1px); }
+#root .shipOsFullPage .covenant button:disabled{ cursor: not-allowed; color: #69716d; border-color: #8c9289; box-shadow: none; background: #e7e6d8; }
+#root .shipOsFullPage .covenant :is(button, input, select, textarea, summary):focus-visible{ outline: 3px solid #0a64b1; outline-offset: 4px; }
+#root .shipOsFullPage .covenant .covenantPrimary{ background: var(--cv-yellow); color: var(--cv-ink); }
+#root .shipOsFullPage .covenant .covenantPrimary:hover:not(:disabled){ background: #ffedab; }
+#root .shipOsFullPage .covenant .covenantQuiet{ background: var(--cv-cream); color: #283c4a; }
+#root .shipOsFullPage .covenant .covenantQuiet:hover:not(:disabled){ background: #fff; }
+#root .shipOsFullPage .covenant .covenantDanger{ background: var(--cv-coral); }
+#root .shipOsFullPage .covenant .covenantCheck{ display: flex; align-items: center; gap: 9px; }
+#root .shipOsFullPage .covenant .covenantCheck input{ width: 20px; height: 20px; accent-color: #185c63; }
+#root .shipOsFullPage .covenant fieldset{ padding: 0; margin: 0; border: 0; min-width: 0; }
+/* Read-only fields stay legible; disable the action, not the whole sheet's contrast. */
+#root .shipOsFullPage .covenant fieldset:disabled { opacity: 1; }
+#root .shipOsFullPage .covenant :is(button, input, select, textarea):disabled { opacity: 1; color: #505f59; background: #e7e6d8; border-color: #899486; box-shadow: none; }
+#root .shipOsFullPage .covenant :is(input, select, textarea):focus { border-color: #172637; box-shadow: 0 0 0 3px #6bd8e860; }
+#root .shipOsFullPage .covenant legend{ margin-bottom: 10px; color: #283c4a; font-size: 18px !important; font-weight: 600; }
+#root .shipOsFullPage .covenantHero{ position: relative; display: flex; gap: 24px; align-items: center; overflow: hidden; padding: 24px 28px; border: 3px solid var(--cv-ink); border-radius: 12px; background: var(--cv-cyan); box-shadow: 5px 5px 0 var(--cv-ink); }
+#root .shipOsFullPage .covenantHero::before{ content: ''; position: absolute; width: 260px; height: 260px; right: -40px; top: -40px; border: 3px solid #17263715; border-radius: 50%; box-shadow: 0 0 0 25px #fff2, 0 0 0 50px #fff1; pointer-events: none; }
+#root .shipOsFullPage .covenantHeroCopy{ display: grid; gap: 13px; flex: 1; min-width: 0; z-index: 1; }
+#root .shipOsFullPage .covenantEyebrow{ color: #21414b; font-size: 13px !important; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+#root .shipOsFullPage .covenantHeroCopy > p{ max-width: 730px; color: #1e414c; font-size: 19px !important; }
+#root .shipOsFullPage .covenantHeroBrand{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+#root .shipOsFullPage .covenantStatus{ border: 2px solid var(--cv-ink); border-radius: 20px; background: var(--cv-cream); font-size: 14px !important; font-weight: 600; padding: 4px 11px; color: var(--cv-ink); white-space: nowrap; }
+#root .shipOsFullPage .covenantStatus.isAvailable{ background: var(--cv-mint); }
+#root .shipOsFullPage .covenantCovie{ width: 165px; flex: 0 0 165px; align-self: center; z-index: 1; filter: drop-shadow(4px 5px 0 #17263725); transform: rotate(3deg); }
+#root .shipOsFullPage .covenantQuote{ display: inline-block; justify-self: start; padding: 10px 14px; border: 2px solid var(--cv-ink); border-radius: 12px 12px 2px 12px; background: #fff8e4; color: #263e49 !important; font-size: 16px !important; }
+#root .shipOsFullPage .covenantQuote span{ white-space: nowrap; font-weight: 600; }
+#root .shipOsFullPage .covenantTabs{ display: flex; flex-wrap: wrap; gap: 10px; }
+#root .shipOsFullPage .covenantTabs button{ background: #fff8e4; }
+#root .shipOsFullPage .covenantTabs button[aria-current="page"]{ background: var(--cv-coral); }
+#root .shipOsFullPage .covenantNotice{ padding: 13px 16px; border: 2px solid var(--cv-ink); border-left-width: 8px; border-radius: 6px; background: var(--cv-mint); color: var(--cv-ink); font-size: 17px !important; }
+#root .shipOsFullPage .covenantNotice.isError{ background: #ffe8b9; }
+#root .shipOsFullPage .covenantDisclosure{ padding: 12px 15px; border: 2px solid #62766c; border-radius: 7px; background: #fff8e4; color: #3d514f; font-size: 15px !important; }
+#root .shipOsFullPage .covenantDisclosure summary{ cursor: pointer; color: #273e43; font-weight: 600; }
+#root .shipOsFullPage .covenantDisclosure p{ margin-top: 9px; }
+#root .shipOsFullPage .covenantMetrics{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; }
+#root .shipOsFullPage .covenantMetric{ display: grid; gap: 5px; padding: 17px 19px; border: 2px solid var(--cv-ink); border-radius: 9px; background: var(--cv-cream); box-shadow: 3px 3px 0 var(--cv-ink); min-width: 0; }
+#root .shipOsFullPage .covenantMetric:nth-child(2){ background: #ffe9a0; }
+#root .shipOsFullPage .covenantMetric:nth-child(3){ background: #c7edf1; }
+#root .shipOsFullPage .covenantMetric:nth-child(4){ background: #d1edce; }
+#root .shipOsFullPage .covenantMetric b{ font-size: 30px !important; font-weight: 700; color: var(--cv-ink); line-height: 1.1; overflow-wrap: anywhere; }
+#root .shipOsFullPage .covenantMetric span{ color: #42564e; font-size: 15px !important; }
+#root .shipOsFullPage .covenantHeading{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 17px; }
+#root .shipOsFullPage .covenantHeading > div{ display: grid; gap: 8px; }
+#root .shipOsFullPage .covenantMuted{ color: #425c54; font-size: 17px !important; }
+#root .shipOsFullPage .covenantActions{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#root .shipOsFullPage .covenantStack{ display: grid; align-content: start; gap: 20px; min-width: 0; }
+#root .shipOsFullPage .covenantPanel{ display: grid; align-content: start; gap: 19px; padding: 23px; background: var(--cv-cream); border: 3px solid var(--cv-ink); border-radius: 10px; box-shadow: 4px 4px 0 #172637; min-width: 0; }
+#root .shipOsFullPage .covenantEmpty{ padding: 28px; display: grid; justify-items: start; gap: 15px; border: 3px dashed #536357; border-radius: 10px; background: #fff8e4; }
+#root .shipOsFullPage .covenantFormGrid{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+#root .shipOsFullPage .covenantServiceGrid{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+#root .shipOsFullPage .covenantServiceGrid > label{ padding: 12px; border: 2px solid #607163; border-radius: 6px; background: #e0efda; }
+#root .shipOsFullPage .covenantColumns{ display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
+#root .shipOsFullPage .covenantBoard{ display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 315px), 1fr)); gap: 20px; }
+#root .shipOsFullPage .covenantOffer{ display: flex; flex-direction: column; min-width: 0; gap: 15px; padding: 21px; border: 3px solid var(--cv-ink); border-radius: 10px; background: var(--cv-cream); box-shadow: 4px 4px 0 var(--cv-ink); }
+#root .shipOsFullPage .covenantOffer > header{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+#root .shipOsFullPage .covenantOffer > header small{ color: var(--cv-ink); padding: 4px 8px; background: var(--cv-cyan); border: 1px solid var(--cv-ink); border-radius: 4px; text-transform: uppercase; letter-spacing: .05em; font-size: 12px !important; font-weight: 700; }
+#root .shipOsFullPage .covenantOffer > header strong{ color: #513e11; font-size: 23px !important; white-space: nowrap; }
+#root .shipOsFullPage .covenantOffer h3{ font-size: 26px !important; }
+#root .shipOsFullPage .covenantOffer > p{ color: #344d46; font-size: 17px !important; }
+#root .shipOsFullPage .covenantOfferRoute{ display: grid; gap: 5px; color: #152f37; padding: 11px 0; border-top: 2px solid #a3b29b; border-bottom: 2px solid #a3b29b; overflow-wrap: anywhere; font-weight: 600; }
+#root .shipOsFullPage .covenantOfferRoute span{ font-size: 13px !important; color: #4b6258; font-weight: 400; }
+#root .shipOsFullPage .covenantOfferReason{ color: #3e5146; font-size: 16px !important; line-height: 1.45; }
+#root .shipOsFullPage .covenantOfferReason b{ color: #2d4434; }
+#root .shipOsFullPage .covenantRequirements{ margin: 0; padding-left: 19px; color: #3b5148; font-size: 16px !important; }
+#root .shipOsFullPage .covenantIssues{ margin: 0; padding: 11px 13px 11px 29px; border: 1px solid #a78449; border-radius: 6px; background: #ffedbd; color: #624512; font-size: 15px !important; }
+#root .shipOsFullPage .covenantOffer > .covenantActions{ margin-top: auto; padding-top: 5px; }
+#root .shipOsFullPage .covenantFilter{ min-width: 190px; }
+#root .shipOsFullPage .covenantSteps{ list-style: none; margin: 0; padding: 0; display: grid; gap: 15px; counter-reset: route-stop; }
+#root .shipOsFullPage .covenantStop{ display: grid; grid-template-columns: 35px minmax(0, 1fr); gap: 11px; padding: 15px; border: 2px solid #526956; border-radius: 8px; background: #e8f1db; }
+#root .shipOsFullPage .covenantStop::before{ counter-increment: route-stop; content: counter(route-stop); display: grid; place-content: center; background: var(--cv-yellow); border: 2px solid var(--cv-ink); border-radius: 50%; width: 31px; height: 31px; color: var(--cv-ink); font-size: 18px !important; font-weight: 700; }
+#root .shipOsFullPage .covenantStop > div{ display: grid; gap: 11px; min-width: 0; }
+#root .shipOsFullPage .covenantStopHeader{ display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 11px; }
+#root .shipOsFullPage .covenantStopHeader strong{ font-size: 22px !important; overflow-wrap: anywhere; }
+#root .shipOsFullPage .covenantStop .covenantActions button{ padding: 5px 9px; font-size: 15px !important; }
+#root .shipOsFullPage .covenantStopDetails{ display: flex; flex-wrap: wrap; gap: 10px 19px; align-items: center; color: #405a4d; font-size: 15px !important; }
+#root .shipOsFullPage .covenantStopDetails label{ display: flex; align-items: center; gap: 7px; font-size: 15px !important; }
+#root .shipOsFullPage .covenantStopDetails input{ width: 80px; padding: 4px 7px; }
+#root .shipOsFullPage .covenantAddStop{ display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+#root .shipOsFullPage .covenantAddStop label{ flex: 1; min-width: min(240px, 100%); }
+#root .shipOsFullPage .covenantRouteTotals{ display: flex; flex-wrap: wrap; gap: 19px; align-items: baseline; padding: 15px 0; }
+#root .shipOsFullPage .covenantRouteTotals strong{ color: #244633; font-size: 28px !important; }
+#root .shipOsFullPage .covenantRouteTotals span{ color: #49614e; font-size: 16px !important; }
+#root .shipOsFullPage .covenantTableWrap{ overflow-x: auto; max-width: 100%; }
+#root .shipOsFullPage .covenant table{ width: 100%; border-collapse: collapse; font-size: 16px !important; text-align: left; }
+#root .shipOsFullPage .covenant th{ color: #263f36; font-weight: 700; padding: 11px; border-bottom: 2px solid #54694e; background: #e0ebcd; }
+#root .shipOsFullPage .covenant td{ padding: 12px 11px; border-bottom: 1px solid #a9b69c; color: #304537; }
+#root .shipOsFullPage .covenant td:first-child{ min-width: 180px; }
+#root .shipOsFullPage .covenantManifest{ display: grid; gap: 18px; }
+#root .shipOsFullPage .covenantBooking{ display: grid; gap: 16px; border: 3px solid var(--cv-ink); border-radius: 9px; padding: 22px; background: var(--cv-cream); box-shadow: 4px 4px 0 var(--cv-ink); }
+#root .shipOsFullPage .covenantBooking > header{ display: flex; flex-wrap: wrap; justify-content: space-between; gap: 13px; align-items: center; }
+#root .shipOsFullPage .covenantBooking > header > div{ display: grid; gap: 7px; }
+#root .shipOsFullPage .covenantBooking h3{ font-size: 26px !important; }
+#root .shipOsFullPage .covenantBookingDetails{ display: flex; flex-wrap: wrap; gap: 15px 26px; color: #3f5647; font-size: 17px !important; }
+#root .shipOsFullPage .covenantBerths{ list-style: none; display: flex; flex-wrap: wrap; gap: 9px; padding: 0; margin: 0; }
+#root .shipOsFullPage .covenantBerths li{ border: 1px solid #637e60; background: #d9edce; border-radius: 5px; padding: 7px 10px; font-size: 15px !important; color: #2f4b35; }
+#root .shipOsFullPage .covenantManifestHistory{ border-top: 2px solid #647b5d; padding-top: 17px; }
+#root .shipOsFullPage .covenantManifestHistory > summary{ cursor: pointer; color: #304e35; font-weight: 600; padding-bottom: 17px; }
+#root .shipOsFullPage .covenantConfirmation{ display: grid; gap: 13px; padding: 16px; background: #ffedbb; border: 2px solid #8d713c; border-radius: 7px; color: #59411c; }
+#root .shipOsFullPage .covenantPeopleSlot{ min-width: 0; }
+@media (max-width: 1000px) {
+  #root .shipOsFullPage .covenantColumns{ grid-template-columns: minmax(0, 1fr); }
+  #root .shipOsFullPage .covenantMetrics{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #root .shipOsFullPage .covenantServiceGrid{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  #root .shipOsFullPage .covenant{ font-size: 17px !important; padding: 13px; gap: 20px; }
+  #root .shipOsFullPage .covenantHero{ gap: 8px; padding: 17px; align-items: flex-start; }
+  #root .shipOsFullPage .covenantCovie{ width: 79px; flex-basis: 79px; }
+  #root .shipOsFullPage .covenantHeroCopy > p{ font-size: 16px !important; }
+  #root .shipOsFullPage .covenantHero .covenantQuote{ font-size: 14px !important; }
+  #root .shipOsFullPage .covenantEyebrow{ letter-spacing: .06em; font-size: 11px !important; }
+  #root .shipOsFullPage .covenantTabs{ gap: 8px; }
+  #root .shipOsFullPage .covenantTabs button{ padding: 8px 9px; font-size: 16px !important; }
+  #root .shipOsFullPage .covenantPanel, #root .shipOsFullPage .covenantOffer, #root .shipOsFullPage .covenantBooking{ padding: 16px; }
+  #root .shipOsFullPage .covenantFormGrid, #root .shipOsFullPage .covenantServiceGrid{ grid-template-columns: minmax(0, 1fr); }
+  #root .shipOsFullPage .covenantMetric{ padding: 13px; }
+  #root .shipOsFullPage .covenantMetric b{ font-size: 24px !important; }
+  #root .shipOsFullPage .covenantStop{ padding: 11px; }
+}

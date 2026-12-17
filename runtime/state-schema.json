@@ -623,6 +623,434 @@
       }
     }
   },
+  "shipos-covenant": {
+    "type": "object",
+    "fields": {
+      "version": {
+        "literal": 1,
+        "optional": false
+      },
+      "vessel": {
+        "any": [
+          {
+            "type": "object",
+            "fields": {
+              "id": {
+                "type": "string",
+                "optional": false
+              },
+              "worldId": {
+                "type": "string",
+                "optional": false
+              },
+              "name": {
+                "type": "string",
+                "optional": false
+              },
+              "captain": {
+                "type": "string",
+                "optional": false
+              },
+              "homePort": {
+                "type": "string",
+                "optional": false
+              },
+              "services": {
+                "type": "array",
+                "item": {
+                  "any": [
+                    {
+                      "literal": "passenger"
+                    },
+                    {
+                      "literal": "medical"
+                    },
+                    {
+                      "literal": "freight"
+                    },
+                    {
+                      "literal": "charter"
+                    },
+                    {
+                      "literal": "assistance"
+                    },
+                    {
+                      "literal": "specialist"
+                    }
+                  ]
+                },
+                "optional": false
+              },
+              "available": {
+                "type": "boolean",
+                "optional": false
+              },
+              "cargoCapacityKg": {
+                "type": "number",
+                "optional": false
+              }
+            }
+          },
+          {
+            "literal": null
+          }
+        ],
+        "optional": false
+      },
+      "stops": {
+        "type": "array",
+        "item": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string",
+              "optional": false
+            },
+            "name": {
+              "type": "string",
+              "optional": false
+            },
+            "x": {
+              "type": "number",
+              "optional": false
+            },
+            "y": {
+              "type": "number",
+              "optional": false
+            },
+            "z": {
+              "type": "number",
+              "optional": false
+            },
+            "contactId": {
+              "type": "string",
+              "optional": true
+            },
+            "dwellMinutes": {
+              "type": "number",
+              "optional": false
+            }
+          }
+        },
+        "optional": false
+      },
+      "people": {
+        "type": "array",
+        "item": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string",
+              "optional": false
+            },
+            "name": {
+              "type": "string",
+              "optional": false
+            },
+            "source": {
+              "any": [
+                {
+                  "literal": "generated"
+                },
+                {
+                  "literal": "imported"
+                },
+                {
+                  "literal": "authored"
+                }
+              ],
+              "optional": false
+            },
+            "specialty": {
+              "type": "string",
+              "optional": false
+            },
+            "qualifications": {
+              "type": "array",
+              "item": {
+                "type": "string"
+              },
+              "optional": false
+            },
+            "biography": {
+              "type": "string",
+              "optional": false
+            },
+            "locationStopId": {
+              "type": "string",
+              "optional": true
+            },
+            "rate": {
+              "type": "number",
+              "optional": false
+            },
+            "employment": {
+              "any": [
+                {
+                  "literal": "available"
+                },
+                {
+                  "literal": "hired"
+                },
+                {
+                  "literal": "unavailable"
+                }
+              ],
+              "optional": false
+            },
+            "hireTerm": {
+              "any": [
+                {
+                  "literal": "voyage"
+                },
+                {
+                  "literal": "ongoing"
+                }
+              ],
+              "optional": false
+            },
+            "portraitId": {
+              "type": "string",
+              "optional": true
+            },
+            "crewId": {
+              "type": "string",
+              "optional": true
+            },
+            "passengerId": {
+              "type": "string",
+              "optional": true
+            },
+            "history": {
+              "type": "array",
+              "item": {
+                "type": "object",
+                "fields": {
+                  "id": {
+                    "type": "string",
+                    "optional": false
+                  },
+                  "at": {
+                    "type": "number",
+                    "optional": false
+                  },
+                  "kind": {
+                    "type": "string",
+                    "optional": false
+                  },
+                  "note": {
+                    "type": "string",
+                    "optional": false
+                  },
+                  "contractId": {
+                    "type": "string",
+                    "optional": true
+                  }
+                }
+              },
+              "optional": false
+            },
+            "npcRole": {
+              "any": [
+                {
+                  "literal": "CREW"
+                },
+                {
+                  "literal": "REPAIR"
+                },
+                {
+                  "literal": "COMBAT"
+                },
+                {
+                  "literal": "SCAVENGER"
+                }
+              ],
+              "optional": true
+            },
+            "npcModel": {
+              "any": [
+                {
+                  "literal": "Default_Astronaut"
+                },
+                {
+                  "literal": "Default_Astronaut_Female"
+                }
+              ],
+              "optional": true
+            },
+            "suitColor": {
+              "type": "string",
+              "optional": true
+            }
+          }
+        },
+        "optional": false
+      },
+      "contracts": {
+        "type": "array",
+        "item": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string",
+              "optional": false
+            },
+            "family": {
+              "any": [
+                {
+                  "literal": "passenger"
+                },
+                {
+                  "literal": "medical"
+                },
+                {
+                  "literal": "freight"
+                },
+                {
+                  "literal": "charter"
+                },
+                {
+                  "literal": "assistance"
+                },
+                {
+                  "literal": "specialist"
+                }
+              ],
+              "optional": false
+            },
+            "templateId": {
+              "type": "string",
+              "optional": false
+            },
+            "title": {
+              "type": "string",
+              "optional": false
+            },
+            "description": {
+              "type": "string",
+              "optional": false
+            },
+            "reason": {
+              "type": "string",
+              "optional": false
+            },
+            "originStopId": {
+              "type": "string",
+              "optional": false
+            },
+            "destinationStopId": {
+              "type": "string",
+              "optional": false
+            },
+            "originName": {
+              "type": "string",
+              "optional": false
+            },
+            "destinationName": {
+              "type": "string",
+              "optional": false
+            },
+            "personIds": {
+              "type": "array",
+              "item": {
+                "type": "string"
+              },
+              "optional": false
+            },
+            "clientId": {
+              "type": "string",
+              "optional": false
+            },
+            "payout": {
+              "type": "number",
+              "optional": false
+            },
+            "cargoKg": {
+              "type": "number",
+              "optional": false
+            },
+            "medicalBeds": {
+              "type": "number",
+              "optional": false
+            },
+            "requiredSpecialty": {
+              "type": "string",
+              "optional": true
+            },
+            "status": {
+              "any": [
+                {
+                  "literal": "offered"
+                },
+                {
+                  "literal": "accepted"
+                },
+                {
+                  "literal": "aboard"
+                },
+                {
+                  "literal": "completed"
+                },
+                {
+                  "literal": "cancelled"
+                },
+                {
+                  "literal": "declined"
+                }
+              ],
+              "optional": false
+            },
+            "createdAt": {
+              "type": "number",
+              "optional": false
+            },
+            "acceptedAt": {
+              "type": "number",
+              "optional": true
+            },
+            "boardedAt": {
+              "type": "number",
+              "optional": true
+            },
+            "completedAt": {
+              "type": "number",
+              "optional": true
+            },
+            "closedAt": {
+              "type": "number",
+              "optional": true
+            },
+            "settledAt": {
+              "type": "number",
+              "optional": true
+            },
+            "reservedBeds": {
+              "type": "array",
+              "item": {
+                "type": "object",
+                "fields": {
+                  "bedId": {
+                    "type": "string",
+                    "optional": false
+                  },
+                  "personId": {
+                    "type": "string",
+                    "optional": false
+                  }
+                }
+              },
+              "optional": false
+            }
+          }
+        },
+        "optional": false
+      },
+      "boardCycle": {
+        "type": "number",
+        "optional": false
+      }
+    }
+  },
   "shipos-quarters": {
     "type": "object",
     "fields": {

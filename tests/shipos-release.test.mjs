@@ -32,3 +32,18 @@ test('split-PC instructions prefer the bundled installer and leave local Ollama 
   assert.match(app, /does not need access to Ollama port 11434/)
   assert.match(app, /Advanced: manual Git \/ Node setup/)
 })
+
+test('both installer builders include the full runtime import graph and Covenant guide', async () => {
+  const required = new Set(['server.mjs', 'game-bridge.mjs'])
+  for (const file of required) {
+    const source = await read('runtime/' + file)
+    for (const match of source.matchAll(/(?:from\s*|import\s*\()\s*['"]\.\/([^'"]+\.mjs)['"]/g)) required.add(match[1])
+  }
+  for (const file of ['scripts/build-installer.mjs', 'scripts/build-installer.ps1']) {
+    const source = await read(file)
+    const runtimeList = source.split('\n').find(line => line.includes("'server.mjs'") && line.includes("'game-bridge.mjs'"))
+    assert.ok(runtimeList, file)
+    for (const dependency of required) assert.ok(runtimeList.includes(`'${dependency}'`), `${file} omits ${dependency}`)
+    assert.ok(source.includes('COVENANT.md'), `${file} omits the Covenant guide`)
+  }
+})

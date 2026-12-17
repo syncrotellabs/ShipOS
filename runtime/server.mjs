@@ -7,6 +7,7 @@ import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validStateField } from './validate.mjs'
+import { validateCovenantState } from './covenant-domain.mjs'
 import { createBedStore, validateBedScan, validateQuartersState } from './quarters.mjs'
 import { createCrewCommands, crewCommandName, crewResultName, serializeCrewEnvelope } from './crew-commands.mjs'
 import { gameCommandHelp, isHelpRequest } from './command-reference.mjs'
@@ -41,6 +42,7 @@ export function validateState(state) {
     if (!/^shipos-[a-z0-9-]{1,90}$/.test(key) || key.startsWith('shipos-sync-')) throw fail(400, 'Invalid state key.')
     if (!validStateField(key, value)) throw fail(400, `Invalid record structure in ${key}. No changes were saved.`)
     if (key === 'shipos-quarters') validateQuartersState(value)
+    if (key === 'shipos-covenant') { const issues = validateCovenantState(value); if (issues.length) throw fail(400, issues[0]) }
     if (value === undefined || JSON.stringify(value).length > 3_000_000) throw fail(413, 'A campaign field is too large.')
   }
   if (JSON.stringify(state).length > 12_000_000) throw fail(413, 'Campaign exceeds the 12 MB limit. Export images separately.')
@@ -279,7 +281,7 @@ export async function createShipOsServer(options = {}) {
     return worldState()
   }
   const status = () => ({
-    version: '0.2.0-beta.14', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    version: '0.2.0-beta.15', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
     telemetry: { connected: Boolean(latest) && Date.now() - Date.parse(latest.stamp) < 15_000, stamp: latest?.stamp ?? null, accepted, rejected, error: lastError, watchFile, stableWorldIdentity: Boolean(latest?.worldId) },
     sharing: { enabled: Boolean(lanServer), address: lanAddress, url: lanAddress ? `http://${lanAddress}:${localPort}/` : null, addresses: addresses() },
     ai: aiSettings(),
