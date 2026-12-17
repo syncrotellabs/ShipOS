@@ -1,3 +1,10 @@
+# ShipOS 0.2.0-beta.18 Earth-diaspora contact dossiers
+
+- Authored 84 distinct names and fictional post-apocalyptic Earth-diaspora lives for the portrait contact catalog. Profiles include titles, origins, backgrounds, service/work histories, disciplinary records, custody/prison histories, qualifications, and current aims.
+- Histories include clean records, uncertain archives, dismissed allegations, actual wrongdoing, unjust detention, restitution, and rehabilitation. They are narrative context, not verified records or automatic hiring exclusions; availability, rates, and game abilities are unchanged.
+- New catalog contacts use the authored defaults. Existing identities and captain edits are not silently rewritten on startup. Dossiers use the existing editable biography/qualification fields, so private sync and backups remain compatible with beta.17.
+- No telemetry-mod or collector update is required. Hosted contact records remain accessible only to the echoboard administrator.
+
 # ShipOS 0.2.0-beta.17 shared Covenant contacts and quarters
 
 - Added explicit, world-bound, two-way synchronization for vessel registration, cruise plans, itinerary, people, bookings, quarters, finances and the remaining allowlisted mission records. Hosted Mission Control follows the actual game-world ledger after authorization; old hosted-only records remain available as a separate backup.

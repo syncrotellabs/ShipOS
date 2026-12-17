@@ -36,7 +36,7 @@ test('each catalog portrait becomes a deterministic, persistent contact without 
   assert.deepEqual(validateState({ 'shipos-covenant': seeded }), { 'shipos-covenant': seeded })
   for (const entry of portraitOptions) {
     const person = seeded.people.find(item => item.catalogId === entry.id)
-    assert.equal(person.name, entry.label)
+    assert.equal(person.name, entry.contactName || entry.label)
     assert.equal(person.specialty, entry.specialty)
     assert.equal(person.portraitId, entry.id)
     assert.equal(person.catalogWorldId, worldId)

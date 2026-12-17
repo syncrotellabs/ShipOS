@@ -68,7 +68,7 @@ export type CovenantState = { version: 1; vessel: CovenantVessel | null; stops: 
 export type CovenantBed = { id: string; label?: string; designation: 'captain' | 'crew' | 'passenger' | 'medical' | ''; ownerPersonId?: string; functional: boolean; confirmed: boolean }
 export type CovenantLegacyCrew = { id: string; name: string; role: string; clearance: string; employment?: string; credentials?: string[]; notes?: string; rateMonthly?: number; portraitId?: string; npcRole?: CovenantPerson['npcRole']; npcModel?: CovenantPerson['npcModel']; suitColor?: string }
 export type CovenantLegacyPassenger = { id: string; name: string; status: string; notes?: string; portraitId?: string; medical?: string }
-export type CovenantPortraitContact = { id: string; label: string; specialty: string }
+export type CovenantPortraitContact = { id: string; label: string; specialty: string; contactName?: string; contactBiography?: string; contactQualifications?: readonly string[] }
 export type CovenantTemplate = { id: string; family: CovenantService; title: string; description: string; reason: string; passengers: number; medicalBeds: number; cargoKg: number; basePay: number; requiredSpecialty?: string }
 
 export const COVENANT_LIMITS = { stops: 32, people: 2000, contracts: 2000, history: 200, cargoKg: 1_000_000_000, money: 1_000_000_000, durationMinutes: 525600 }
@@ -200,6 +200,10 @@ export function reconcilePortraitContacts(state: CovenantState, worldId: string,
   const representedIds = [...(state.portraitCatalog?.representedIds || [])]
   for (const entry of entries) {
     if (!/^portrait-[a-z0-9-]{1,50}$/.test(entry.id) || !entry.label.trim() || entry.label.length > 120 || !entry.specialty.trim() || entry.specialty.length > 120 || /[\u0000-\u001f\u007f]/.test(entry.label + entry.specialty) || representedIds.includes(entry.id)) continue
+    const validMetadataText = (value: unknown, limit: number) => typeof value === 'string' && Boolean(value.trim()) && value.length <= limit && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)
+    if ((entry.contactName !== undefined && !validMetadataText(entry.contactName, 120))
+      || (entry.contactBiography !== undefined && !validMetadataText(entry.contactBiography, 4000))
+      || (entry.contactQualifications !== undefined && (!Array.isArray(entry.contactQualifications) || entry.contactQualifications.length > 32 || entry.contactQualifications.some(item => !validMetadataText(item, 120))))) continue
     if (representedIds.length >= COVENANT_LIMITS.people) break
     // A face already selected for one or several saved contacts is represented.
     // Keep all identities and original source types untouched; do not guess which
@@ -211,15 +215,17 @@ export function reconcilePortraitContacts(state: CovenantState, worldId: string,
     const id = `catalog-${hash(worldId).toString(36)}-${hash(`covenant:${worldId}`).toString(36)}-${entry.id}`
     // A deliberate authored ID collision is preserved, not replaced or silently renamed.
     if (people.some(person => person.id === id)) continue
-    const qualifications = [
+    const qualifications = [...new Set([
       ...(/\b(doctor|surgeon)\b/i.test(entry.label) ? ['Medical doctor'] : []),
       ...(/\bpilot\b/i.test(`${entry.label} ${entry.specialty}`) ? ['Pilot'] : []),
       ...(/\bengineer(?:ing)?\b/i.test(`${entry.label} ${entry.specialty}`) ? ['Engineer'] : []),
-    ]
+      ...(entry.contactQualifications || []).map(item => item.trim()),
+    ])]
+    if (qualifications.length > 32) continue
     people.push({
-      id, name: entry.label, source: 'generated', specialty: entry.specialty,
+      id, name: entry.contactName?.trim() || entry.label, source: 'generated', specialty: entry.specialty,
       qualifications,
-      biography: `${entry.label} is a Covenant NPC contact specializing in ${entry.specialty.toLowerCase()}. This editable profile comes from the ShipOS portrait catalog, not a connected player or a spawned game character. Record personal details and negotiate hiring terms before engagement.`,
+      biography: entry.contactBiography?.trim() || `${entry.label} is a Covenant NPC contact specializing in ${entry.specialty.toLowerCase()}. This editable profile comes from the ShipOS portrait catalog, not a connected player or a spawned game character. Record personal details and negotiate hiring terms before engagement.`,
       rate: 0, employment: 'available', hireTerm: 'voyage', portraitId: entry.id,
       catalogId: entry.id, catalogWorldId: worldId, history: [], npcRole: 'CREW',
     })

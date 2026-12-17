@@ -1,4 +1,8 @@
 /** Shared portrait assets and metadata. IDs and atlas coordinates are stable across consoles. */
+import { portraitDossiers, portraitDossierBiography } from './portraitDossiers.ts'
+
+const dossierByPortrait = new Map(portraitDossiers.map(dossier => [dossier.portraitId, dossier]))
+
 export type PortraitOption = {
   id: string
   label: string
@@ -6,12 +10,18 @@ export type PortraitOption = {
   sheetUrl: string
   column: number
   row: number
+  contactName?: string
+  contactBiography?: string
+  contactQualifications?: readonly string[]
 }
 
 export type PortraitEntry = {
   id: string
   label: string
   specialty: string
+  contactName?: string
+  contactBiography?: string
+  contactQualifications?: readonly string[]
 }
 
 export type PortraitSheetConfig = {
@@ -20,7 +30,8 @@ export type PortraitSheetConfig = {
   entries: PortraitEntry[]
 }
 function portraitEntry(id: string, label: string, specialty: string): PortraitEntry {
-  return { id, label, specialty }
+  const dossier = dossierByPortrait.get(id)
+  return { id, label, specialty, ...(dossier ? { contactName: dossier.name, contactBiography: portraitDossierBiography(dossier), contactQualifications: dossier.qualifications } : {}) }
 }
 
 function createPortraitOptions(sheetUrl: string, entries: PortraitEntry[]): PortraitOption[] {
@@ -175,4 +186,3 @@ export function portraitBackgroundStyle(id?: string) {
     backgroundPosition: `${x}% ${y}%`,
   }
 }
-
