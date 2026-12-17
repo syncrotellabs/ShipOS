@@ -1,4 +1,15 @@
-# ShipOS 0.2.0-beta.6 development notes
+# ShipOS 0.2.0-beta.7 stabilization release
+
+Date: 2026-12-17. A stabilization checkpoint, not a claim of completed live-game certification.
+
+- Merged `fix/telemetry-mod-compilation` into `main`, including the missing `VRage` namespace and instance-based contact scanner. Mod version is now **2026.12.17.1** so corrected downloads are distinguishable from the December 16 build.
+- Preserved the existing Mission Control, contacts/crew, GPS corridor, ETA-arc, credits and map improvements. No additional gameplay features are introduced in this release.
+- Included the Linux tray helper, application-menu shortcut and login autostart while preserving the host's existing service, database and keys.
+- Clarified the split-computer setup: paste the connection command into the Windows installer; Git/Node commands are an advanced alternative. Ollama stays on loopback when it shares the ShipOS host.
+- Version-consistency checks cover the app, local/hosted servers, installer and mod download links. Automated checks also guard the mod compilation corrections, hostile-grid classification, authenticated downloads and duplicate game-credit prevention.
+- Windows installation remains unsigned. A physical Windows world test is still required for AiEnabled spawning, bank changes and extended scanner accuracy. These actions remain explicit, opt-in and locally approved.
+
+## Previous: 0.2.0-beta.6
 
 Date: 2026-12-16. Hosted app and unsigned Windows installer; in-game verification remains a separate step.
 

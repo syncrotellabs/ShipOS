@@ -13,17 +13,17 @@ On the ShipOS computer, open Configuration:
 
 1. Configure Ollama with `127.0.0.1` when it runs on the ShipOS computer, or the Ollama computer's private IPv4 address.
 2. Under **Remote gaming-PC bridge**, follow the numbered checklist, enter a label, and choose **Enable LAN & create connection command**. This enables the selected private IPv4 address automatically; the tablet QR is not used for the game bridge.
-3. Copy the generated PowerShell command immediately.
+3. Copy the generated connection command immediately; paste it into the Windows installer (or run it in PowerShell for the advanced manual collector).
    Its high-entropy key is displayed once; ShipOS stores only its SHA-256 hash.
 4. Enable **In-game ShipOS comms**. Proactive updates remain off unless a 10, 20, or 30 minute cadence is selected.
 
-ShipOS does not add firewall rules. If the gaming computer cannot connect, allow inbound TCP `5174` to the ShipOS Node runtime on the Windows **Private** profile only. Never forward this port on the router or expose it through a public reverse proxy.
+ShipOS does not add firewall rules. If the gaming computer cannot connect, check inbound TCP `5174` on the **ShipOS host** and restrict access to the trusted LAN (Windows **Private** profile when the host is Windows). When Ollama runs on the same host as ShipOS, keep `127.0.0.1` and do not expose port `11434`. Never forward these ports on the router or expose them through a public reverse proxy.
 
 ## 2. Prepare the gaming computer
 
 Recommended: download the **Windows installer** from the hosted ShipOS header or Configuration. Close the world, run Setup on the gaming PC, select **Gaming PC: connect to ShipOS running on my other computer**, paste your existing connection command, and click **Install ShipOS**. The collector, private Node runtime and current mod are bundled. Stop the old manual collector after installation. The tray helper runs the replacement at Windows sign-in. Existing installed connections are retained on upgrade; the key is stored encrypted for that Windows user. No firewall rules or hosted relay keys are changed.
 
-For the current deployed build, open **Configuration → Gaming PC downloads** on the hosted ShipOS site. Download and extract both the mod ZIP and the gaming-PC collector ZIP. Run the mod installer with your world closed. The collector ZIP includes `runtime/game-bridge.mjs` and its required `runtime/crew-commands.mjs`; keep them together. Stop the old collector and run your existing connection command from the extracted collector folder. Keep the existing bridge key; an update does not require revoking or recreating it. Install Node.js 24 if needed. These downloads do not install or update the full local ShipOS app.
+Advanced ZIP alternative: open **Configuration → Gaming PC downloads** on the hosted ShipOS site. Download and extract both the mod ZIP and the gaming-PC collector ZIP. Run the mod installer with your world closed. The collector ZIP includes `runtime/game-bridge.mjs` and its required `runtime/crew-commands.mjs`; keep them together. Stop the old collector and run your existing connection command from the extracted collector folder. Keep the existing bridge key; an update does not require revoking or recreating it. Install Node.js 24 if needed. These downloads do not install or update the full local ShipOS app.
 
 Alternatively, from a Git checkout (only when the desired version has been pushed):
 

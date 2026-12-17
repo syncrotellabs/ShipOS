@@ -1,6 +1,6 @@
 # ShipOS requirements
 
-ShipOS is an offline, per-user Windows companion for a locally running single-player Space Engineers game. The installer does not download or silently install other applications.
+ShipOS is a local companion for single-player Space Engineers. The game and collector run on Windows; the ShipOS app and Ollama can run on that PC or a separate Linux host on the same trusted private network. The Windows installer does not download or silently install other applications.
 
 ## Required on the gaming PC
 
@@ -25,7 +25,13 @@ Space Engineers is required only for live telemetry. Express setup copies `ShipO
 
 ## Tablets, phones, and another PC
 
-The gaming PC must run ShipOS. Other devices need only a modern browser and the same trusted private LAN/Wi-Fi. Enable local sharing on the gaming PC, then open the single-use QR/link on the other device within two minutes.
+The ShipOS host must remain running and awake. Other devices need only a modern browser and the same trusted private LAN/Wi-Fi. Enable local sharing on the ShipOS host, then open the single-use QR/link on the other device within two minutes. The QR pairs a browser, not the game collector.
+
+For a separate Windows gaming PC, use the installer's **Gaming PC: connect to ShipOS running on my other computer** option and paste the host's connection command. The installer bundles the collector and its Node runtime; no separate Git or Node installation is required. See [Remote game bridge setup](docs/REMOTE_GAME_BRIDGE.md).
+
+## Optional Linux host
+
+The existing source installation needs Node.js 24, pnpm and a built local app. The desktop helper additionally needs Python 3, PyGObject, GTK 3, Ayatana AppIndicator and systemd user services; it is tested on XFCE/X11. See [Linux desktop setup](docs/LINUX_DESKTOP.md). This is a host for ShipOS/Ollama, not a Linux Space Engineers installer.
 
 ShipOS does not create a firewall rule. If Windows blocks LAN access, allow the bundled `node.exe` only on a trusted **Private** network. Never expose port 5174 to the internet, port-forward it, or use ShipOS on public Wi-Fi.
 
@@ -37,7 +43,7 @@ Manual Storytelling does not require AI. The optional AI feature expects an alre
 
 ## Unsupported configurations
 
-- macOS or Linux as the gaming/host PC.
+- macOS hosts and running the Windows gaming-PC installer on Linux.
 - Dedicated servers or multiplayer authority.
 - Directly exposing the local ShipOS helper or Ollama to the public internet.
 - ARM Windows.

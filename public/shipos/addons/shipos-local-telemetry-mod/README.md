@@ -1,8 +1,8 @@
 # ShipOS local telemetry mod
 
-Mod **2026.12.16.1** adds optional AiEnabled helper deployment and sandbox credits. Both require a request from the local ShipOS administrator plus approval by the local player in a single-player world. Use `/shipos crew approve` or `/shipos credits approve`; replace `approve` with `cancel` to decline. The updated helper/collector transports bounded request/result files. AiEnabled is optional for telemetry and credits. See [the mission guide](../../../../docs/MISSION_CONTROL.md). Actual AiEnabled spawning and credit changes still require live game validation on the gaming PC.
+Mod **2026.12.17.1** adds optional AiEnabled helper deployment and sandbox credits. Both require a request from the local ShipOS administrator plus approval by the local player in a single-player world. Use `/shipos crew approve` or `/shipos credits approve`; replace `approve` with `cancel` to decline. The updated helper/collector transports bounded request/result files. AiEnabled is optional for telemetry and credits. See [the mission guide](../../../../docs/MISSION_CONTROL.md). Actual AiEnabled spawning and credit changes still require live game validation on the gaming PC.
 
-The supported beta telemetry source is a local world mod; no plugin loader, cloud service, or programmable block is required. Mod `2026.12.16.1` improves hostile-grid IFF, adds ShipOS LCD commands, and retains the opt-in, local-only ShipOS chat bridge.
+The supported beta telemetry source is a local world mod; no plugin loader, cloud service, or programmable block is required. Mod `2026.12.17.1` improves hostile-grid IFF, adds ShipOS LCD commands, and retains the opt-in, local-only ShipOS chat bridge.
 
 It reads the controlled character or cockpit and writes `Storage/ShipOSLocalTelemetry.latest.json` in Space Engineers' application-data folder every two simulation seconds. Nearby contact scans run every ten simulation seconds. All loaded planets are reported with their game identity and real center/radius.
 
@@ -10,15 +10,15 @@ Character and cockpit telemetry include position, velocity, gravity, orientation
 
 The mod stores `ShipOS.world-id.txt` in world storage to keep separate stories across saves. Save the world after first use. A copied save also copies this identity; remove that file from the copied world's ShipOS storage before loading it if you want an independent story.
 
-## Contact IFF (mod 2026.12.16.1)
+## Contact IFF (mod 2026.12.17.1)
 
 Nearby grids now use Space Engineers' own per-block ownership relationship (`Owner`, `FactionShare`, `Friends`, `Neutral`, or `Enemies`) before falling back to the grid owner/faction list. This correctly identifies hostile unfactioned grids that the older faction-only check reported as neutral. Any block the game reports as `Enemies` makes the grid hostile; mixed ownership is therefore treated conservatively as a threat.
 
 Each grid contact includes the IFF source and sampled block counts in telemetry for diagnosis. ShipOS inspects at most 1,024 evenly sampled block entities per grid and caches the result for the current packet. Unowned grids remain neutral. Names, antenna text, and manually assigned ShipOS factions never promote a contact to hostile automatically.
 
-Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.16.1`.
+Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.17.1`.
 
-## ShipOS LCD commands (mod 2026.12.16.1)
+## ShipOS LCD commands (mod 2026.12.17.1)
 
 Rename a text panel so its name contains `[SHIPOS]` (case-insensitive), then put a command on the first non-empty line of that panel's **Custom Data**. The mod updates tagged panels on owned or faction-friendly loaded grids every two seconds. It does not require a programmable block.
 
@@ -36,7 +36,7 @@ location
 
 An empty or unknown command displays help directly on the panel. The mod switches a tagged panel to text-and-image mode but preserves its other text formatting.
 
-## In-game ShipOS comms (mod 2026.12.16.1)
+## In-game ShipOS comms (mod 2026.12.17.1)
 
 After configuring Ollama and enabling **In-game ShipOS comms** in the local app, use one of these addressed commands:
 
@@ -50,7 +50,7 @@ Optional proactive telemetry remarks are off by default and are rate-limited in 
 
 When Space Engineers and ShipOS run on different computers, `runtime/game-bridge.mjs` watches these same storage files on the Windows gaming PC and exchanges telemetry/chat with an authenticated, revocable private-LAN endpoint on the ShipOS computer. See `docs/REMOTE_GAME_BRIDGE.md` in the repository.
 
-## Tagged friendly fleet (mod 2026.12.16.1)
+## Tagged friendly fleet (mod 2026.12.17.1)
 
 Add `[ShipOS]` anywhere in a **grid name** (Info tab), e.g. `[ShipOS] Mining Drone`. The tag is case-insensitive; naming a block, antenna, or group does not opt in a grid. Every separate grid/subgrid needs its own name tag.
 
