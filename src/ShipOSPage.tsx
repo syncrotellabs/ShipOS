@@ -11,6 +11,7 @@ import { CheatSettings } from './CheatSettings'
 import { CommandReference } from './CommandReference'
 import { friendlyFleet, focusedTelemetry, fleetLabel, playerTrailPacket } from './fleet'
 import { blockDamageReport, type NonFunctionalBlock } from './damage'
+import { useAlarmAudio } from './useAlarmAudio'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type Dispatch, type FormEvent, type SetStateAction, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -5972,6 +5973,45 @@ function BlueprintModelViewer({ snapshot, preset }: { snapshot: BlueprintSnapsho
   return <div className="shipOsBlueprintViewerCanvas" ref={mountRef} aria-label={`${blueprintViewPresetOptions.find((option) => option.id === preset)?.label ?? 'Blueprint'} rotatable block model`}>{!snapshot?.modelBlocks?.length && <span>No parsed block model yet</span>}</div>
 }
 
+export type PublicFlightSnapshot = {
+  connected: boolean
+  receivedAt: string | null
+  packet: TelemetryPacket | null
+  course: { destination: ShipCoordinate & { id: string; name: string; kind: ShipContactKind }; cruiseSpeed: number } | null
+}
+
+// Spectators mount only these display components. No mission state, configuration,
+// editing modals, AI, navigation writes, or private API hooks are initialized here.
+export function PublicFlightView({ snapshot }: { snapshot: PublicFlightSnapshot | null }) {
+  const packet = snapshot?.packet ?? null
+  const [selected, setSelected] = useState<string | null>(null)
+  const [focusRequest, setFocusRequest] = useState(0)
+  const [camera, setCamera] = useState<MapCameraMode>('overhead')
+  const contacts = useMemo(() => packet ? contactsFromTelemetryPacket(packet) : [], [packet])
+  const bodies = useMemo(() => contacts.filter(contact => contact.kind === 'body'), [contacts])
+  const position = useMemo(() => ({ x: Number(packet?.x) || 0, y: Number(packet?.y) || 0, z: Number(packet?.z) || 0 }), [packet])
+  const ship = useMemo<ShipContact>(() => ({ ...position, id: currentShipContactId, name: packet?.ship || 'Broadcast ship', className: 'Current ship', kind: 'ship', color: '#7de8d2', status: 'Broadcast position', notes: '' }), [packet, position])
+  const destination = snapshot?.course?.destination
+  const projected = useMemo<ShipContact | null>(() => destination ? { ...destination, className: 'Current destination', color: '#f3ce7d', status: 'Planned course', notes: '' } : null, [destination])
+  const selectedContact = contacts.find(contact => contact.id === selected)
+  return <main className="shipOsFullPage shipOsNavigationExperience shipOsPublicFlight">
+    {!packet ? <p className="betaNotice">Waiting for the first broadcast. No ship position or flight readings are assumed.</p> : <>
+      <section className="betaTelemetryCommandBar" aria-label="Public flight readings">
+        <strong>{ship.name}</strong><span>XYZ {formatCoord(position.x)} / {formatCoord(position.y)} / {formatCoord(position.z)}</span>
+        <span>{formatMetersPerSecondValue(packet.speed, 'Speed unavailable')}</span>
+        <button onClick={() => { setSelected(null); setFocusRequest(value => value + 1) }}>Refocus ship</button>
+        <button aria-pressed={camera === 'forward'} onClick={() => setCamera(value => value === 'overhead' ? 'forward' : 'overhead')}>{camera === 'forward' ? 'Overhead map' : 'Forward view'}</button>
+      </section>
+      <p className="betaNotice" aria-label="Current course">{destination && snapshot?.course ? <>Destination: <strong>{destination.name}</strong> · {formatKm(distanceMeters(position, destination))} · ETA {formatDurationFromSeconds(distanceMeters(position, destination) / snapshot.course.cruiseSpeed)} at {snapshot.course.cruiseSpeed} m/s · XYZ {formatCoord(destination.x)} / {formatCoord(destination.y)} / {formatCoord(destination.z)}</> : 'No projected destination'}</p>
+      <section className="shipOsMapDeck" aria-label="Public star map">
+        <ShipSystemMap contacts={contacts} encounterMemory={[]} systemBodies={bodies} currentPosition={position} currentShipContact={ship} flightRoutes={[]} travelCorridors={[]} rangeArc={null} focusContactId={selectedContact?.id || currentShipContactId} focusRequestId={focusRequest} projectedContact={projected} selectedContactId={selectedContact?.id || null} bodyScaleMode="true-scale" cameraMode={camera} attitudeTelemetry={packet} nonPlayerGridLabelsVisible pinnedContactLabels={{}} onSelectContact={setSelected} telemetryTrail={[]} />
+      </section>
+      {selectedContact && <p className="betaNotice">{selectedContact.name} · XYZ {formatCoord(selectedContact.x)} / {formatCoord(selectedContact.y)} / {formatCoord(selectedContact.z)} · {formatKm(distanceMeters(position, selectedContact))}</p>}
+      <ShipFlightDirector packet={packet} currentPosition={position} bodies={bodies.length ? bodies : starSystemBodies} />
+    </>}
+  </main>
+}
+
 export function ShipOSPage({
   experience = 'console',
   configuration,
@@ -5997,7 +6037,8 @@ export function ShipOSPage({
   }, [])
   const [mapCameraMode, setMapCameraMode] = usePersistentState<MapCameraMode>('shipos-map-camera-mode', 'overhead')
   const [masterAlarm, setMasterAlarm] = useState<MasterAlarmState>({ level: 'normal', reason: 'Systems nominal', triggeredAt: null })
-  const [alarmSoundUplinkEnabled, setAlarmSoundUplinkEnabled] = usePersistentState<boolean>('shipos-alarm-sound-uplink-enabled', false)
+  const [alarmSoundUplinkEnabled, setAlarmSoundUplinkEnabled] = usePersistentState<boolean>('shipos-alarm-sound-uplink-enabled', true)
+  const [alarmAudioMuted, setAlarmAudioMuted] = usePersistentState<boolean>('shipos-alarm-audio-muted', false)
   const [currentPosition, setCurrentPosition] = usePersistentState<ShipCoordinate>('shipos-current-position', initialPosition)
   const [customContacts, setCustomContacts] = usePersistentState<ShipContact[]>('shipos-custom-contacts', [])
   const [crewMembers, setCrewMembers] = usePersistentState<CrewMember[]>('shipos-crew-roster', initialCrew)
@@ -6023,6 +6064,7 @@ export function ShipOSPage({
   const [securityIncidents, setSecurityIncidents] = usePersistentState<SecurityIncidentRecord[]>('shipos-security-incidents', initialSecurityIncidents)
   const [storesRecords, setStoresRecords] = usePersistentState<StoresRecord[]>('shipos-stores-records', initialStoresRecords)
   const [lastTelemetryPacket, setLastTelemetryPacket] = usePersistentState<TelemetryPacket | null>('shipos-last-telemetry-packet', null)
+  const alarmAudio = useAlarmAudio(masterAlarm.level, alarmSoundUplinkEnabled, alarmAudioMuted, lastTelemetryPacket?.stamp, masterAlarm.reason.startsWith('Manual '))
   const [liveTelemetryContacts, setLiveTelemetryContacts] = useState<ShipContact[]>(() => lastTelemetryPacket
     ? contactsFromTelemetryPacket(lastTelemetryPacket).filter((contact) => !isKnownPlanetaryChartContact(contact))
     : [])
@@ -6608,9 +6650,16 @@ export function ShipOSPage({
 
   const toggleAlarmSoundUplink = useCallback(() => {
     const enabled = !alarmSoundUplinkEnabled
+    if (enabled) alarmAudio.unlock()
+    else alarmAudio.silence()
     setAlarmSoundUplinkEnabled(enabled)
-    appendLog('MASTER ALARM', `Alarm sound uplink ${enabled ? 'enabled' : 'disabled'} at the ShipOS console. Game-side command support remains pending.`)
-  }, [alarmSoundUplinkEnabled, appendLog, setAlarmSoundUplinkEnabled])
+  }, [alarmSoundUplinkEnabled, alarmAudio.unlock, alarmAudio.silence, setAlarmSoundUplinkEnabled])
+
+  const toggleAlarmMute = () => {
+    if (!alarmAudioMuted) alarmAudio.silence()
+    else alarmAudio.unlock()
+    setAlarmAudioMuted(!alarmAudioMuted)
+  }
 
   useEffect(() => {
     if (masterAlarmCriticalReason) {
@@ -10162,11 +10211,11 @@ export function ShipOSPage({
               <span>Master</span>
               <strong>Alarm</strong>
             </button>
-            <button type="button" onClick={() => triggerMasterCaution('Manual caution test')}>
+            <button type="button" onClick={() => { alarmAudio.unlock(); triggerMasterCaution('Manual caution test') }}>
               <span>Master Alarm</span>
               <strong>Caution Test</strong>
             </button>
-            <button type="button" onClick={() => triggerMasterWarning('Manual warning test')}>
+            <button type="button" onClick={() => { alarmAudio.unlock(); triggerMasterWarning('Manual warning test') }}>
               <span>Master Alarm</span>
               <strong>Warning Test</strong>
             </button>
@@ -10175,10 +10224,22 @@ export function ShipOSPage({
               className={`shipOsAlarmSoundUplink ${alarmSoundUplinkEnabled ? 'active' : ''}`}
               aria-pressed={alarmSoundUplinkEnabled}
               onClick={toggleAlarmSoundUplink}
-              title="Local browser alarm preference only. No game sound-block command channel is connected."
+              title="Enable or disable browser alarm tones. Applies only to this browser profile, not game sound blocks."
             >
               <span>Local Alarm Preference</span>
               <strong>Preference {alarmSoundUplinkEnabled ? 'Enabled' : 'Disabled'}</strong>
+            </button>
+            <button
+              type="button"
+              className={`shipOsAlarmMute ${alarmAudioMuted ? 'active' : ''}`}
+              aria-label="Mute browser alarm tones"
+              aria-pressed={alarmAudioMuted}
+              onClick={toggleAlarmMute}
+              title="Mute both browser tones without acknowledging or clearing visual alarms. Your choice is remembered in this browser profile."
+            >
+              <span>Browser tones</span>
+              <strong>{alarmAudioMuted ? 'Unmute' : 'Mute'}</strong>
+              <small>{alarmAudioMuted ? 'Muted' : !alarmSoundUplinkEnabled ? 'Preference disabled' : alarmAudio.status === 'ready' ? 'Audio ready' : alarmAudio.status === 'unavailable' ? 'Audio unavailable' : 'Click a test to arm'}</small>
             </button>
             <output aria-live="polite">
               <span>{masterAlarm.level === 'critical' ? 'Warning' : masterAlarm.level === 'caution' ? 'Caution' : 'Watch'}</span>

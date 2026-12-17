@@ -52,7 +52,7 @@ async function hostedFixture(t) {
   const secret = 'quarters-test-secret-at-least-32-characters'
   app = await createHostedShipOsServer({
     dataDir: path.join(root, 'hosted'), port: 0, publicUrl: 'http://127.0.0.1:0', sharedSecret: secret, allowHttp: true,
-    verifySession: async row => ({ valid: true, sub: row.wpUserId, role: row.wpUserId === '1' ? 'admin' : 'viewer', name: 'Quarters test' }),
+    verifySession: async row => ({ valid: true, sub: row.wpUserId, login: row.wpUserId === '1' ? 'echoboard' : 'member', role: row.wpUserId === '1' ? 'admin' : 'viewer', name: 'Quarters test' }),
   })
   const base = `http://127.0.0.1:${app.port}`
   const login = async role => {
@@ -278,10 +278,11 @@ test('hosted quarters observations follow authenticated broadcast worlds, remain
   const { base, admin, viewer, relay } = await hostedFixture(t)
   const route = `/api/quarters/beds?worldId=${worldId}`
   assert.equal((await fetch(base + route)).status, 401)
-  assert.equal((await viewer(route)).status, 409)
+  assert.equal((await admin(route)).status, 409)
+  assert.equal((await viewer(route)).status, 403)
   const observed = scan(), upload = await relay()
   assert.equal((await upload(packet({ bedScan: observed }))).status, 202)
-  const response = await viewer(route)
+  const response = await admin(route)
   assert.equal(response.status, 200)
   assert.match(response.headers.get('cache-control'), /no-store/)
   assert.deepEqual(await response.json(), { worldId, scans: [observed] })
@@ -303,10 +304,10 @@ test('hosted quarters observations follow authenticated broadcast worlds, remain
   assert.equal((await admin('/api/state', { ...body, expectedRevision: saved.revision, state: { 'shipos-quarters': duplicate } }, 'PUT')).status, 400)
   const secondWorld = await relay()
   assert.equal((await secondWorld(packet({ worldId: otherWorldId }))).status, 202)
-  assert.equal((await viewer(route)).status, 409)
-  assert.deepEqual(await (await viewer(`/api/quarters/beds?worldId=${otherWorldId}`)).json(), { worldId: otherWorldId, scans: [] })
+  assert.equal((await admin(route)).status, 409)
+  assert.deepEqual(await (await admin(`/api/quarters/beds?worldId=${otherWorldId}`)).json(), { worldId: otherWorldId, scans: [] })
   const backOnFoot = await relay()
   assert.equal((await backOnFoot(packet({ controlMode: 'character' }))).status, 202)
-  assert.deepEqual((await (await viewer(route)).json()).scans, [observed])
+  assert.deepEqual((await (await admin(route)).json()).scans, [observed])
   assert.deepEqual(await (await admin('/api/state')).json(), saved)
 })

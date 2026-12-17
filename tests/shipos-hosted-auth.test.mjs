@@ -33,7 +33,7 @@ test('hosted entry point starts through an atomic release symlink', async () => 
   }
 })
 
-test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writes on the server', async t => {
+test('hosted ShipOS keeps private reads and writes exclusive to the verified echoboard owner', async t => {
   const root = await mkdtemp(join(tmpdir(), 'shipos-hosted-'))
   const staticDir = join(root, 'dist')
   await mkdir(staticDir)
@@ -48,6 +48,7 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
   let revoked = false
   let demoted = false
   let unavailable = false
+  let ownerLogin = 'echoboard'
   const app = await createHostedShipOsServer({
     sharedSecret: secret,
     publicUrl: 'http://127.0.0.1:0',
@@ -60,7 +61,7 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     allowHttp: true,
     verifySession: async row => {
       if (unavailable) throw Object.assign(new Error('WordPress verifier unavailable'), { status: 503 })
-      return { valid: !revoked, sub: row.wpUserId, name: 'Test member', role: row.wpUserId === '1' && !demoted ? 'admin' : 'viewer' }
+      return { valid: !revoked, sub: row.wpUserId, name: 'echoboard', login: row.wpUserId === '1' ? ownerLogin : 'member', role: row.wpUserId === '1' && !demoted ? 'admin' : 'viewer' }
     },
   })
   const base = `http://127.0.0.1:${app.port}`
@@ -78,8 +79,7 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
   }
   try {
     const anonymous = await fetch(base, { redirect: 'manual' })
-    assert.equal(anonymous.status, 302)
-    assert.equal(anonymous.headers.get('location'), '/auth/start')
+    assert.equal(anonymous.status, 200)
     for (const resource of ['/private.js', '/mod.zip', '/Setup.exe', '/shipos/downloads/README-FIRST.html', '/api/state', '/api/admin/backup', '/runtime/server.mjs']) {
       const denied = await fetch(base + resource, { redirect: 'manual' })
       assert.ok([302, 401].includes(denied.status))
@@ -90,22 +90,24 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     const viewerSession = await fetch(`${base}/api/session`, { headers: { Cookie: viewer.session } })
     assert.equal(viewerSession.status, 200)
     assert.equal((await viewerSession.json()).role, 'viewer')
-    const download = await fetch(`${base}/mod.zip`, { headers: { Cookie: viewer.session } })
+    for (const route of ['/api/state', '/api/status', '/api/telemetry/latest', '/api/telemetry/history', '/api/quarters/beds', '/api/navigation', '/api/admin/backup', '/mod.zip', '/Setup.exe']) assert.equal((await fetch(base + route, { headers: { Cookie: viewer.session } })).status, 403, route)
+    const admin = await authenticate('admin')
+    const download = await fetch(`${base}/mod.zip`, { headers: { Cookie: admin.session } })
     assert.equal(download.status, 200)
     assert.equal(download.headers.get('content-type'), 'application/zip')
     assert.equal(download.headers.get('content-disposition'), 'attachment; filename="mod.zip"')
     assert.equal(Number(download.headers.get('content-length')), archive.length)
     assert.deepEqual(Buffer.from(await download.arrayBuffer()), archive)
-    const head = await fetch(`${base}/mod.zip`, { method: 'HEAD', headers: { Cookie: viewer.session } })
+    const head = await fetch(`${base}/mod.zip`, { method: 'HEAD', headers: { Cookie: admin.session } })
     assert.equal(head.status, 200)
     assert.equal(Number(head.headers.get('content-length')), archive.length)
     assert.equal((await head.arrayBuffer()).byteLength, 0)
-    const installer = await fetch(`${base}/Setup.exe`, { headers: { Cookie: viewer.session } })
+    const installer = await fetch(`${base}/Setup.exe`, { headers: { Cookie: admin.session } })
     assert.equal(installer.status, 200)
     assert.equal(installer.headers.get('content-type'), 'application/vnd.microsoft.portable-executable')
     assert.equal(installer.headers.get('content-disposition'), 'attachment; filename="Setup.exe"')
     assert.equal((await installer.text()).slice(0, 2), 'MZ')
-    const readme = await fetch(`${base}/shipos/downloads/README-FIRST.html`, { headers: { Cookie: viewer.session } })
+    const readme = await fetch(`${base}/shipos/downloads/README-FIRST.html`, { headers: { Cookie: admin.session } })
     assert.equal(readme.status, 200)
     assert.equal(readme.headers.get('content-type'), 'application/octet-stream')
     assert.equal(readme.headers.get('content-disposition'), 'attachment; filename="README-FIRST.html"')
@@ -116,7 +118,6 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     const viewerWrite = await fetch(`${base}/api/state`, { method: 'PUT', headers: { Cookie: viewer.session, 'Content-Type': 'application/json', 'X-ShipOS-Client': 'local-beta' }, body: JSON.stringify({ worldId: 'hosted-world', expectedRevision: 0, state: {} }) })
     assert.equal(viewerWrite.status, 403)
 
-    const admin = await authenticate('admin')
     const before = await (await fetch(`${base}/api/state`, { headers: { Cookie: admin.session } })).json()
     const adminWrite = await fetch(`${base}/api/state`, { method: 'PUT', headers: { Cookie: admin.session, 'Content-Type': 'application/json', 'X-ShipOS-Client': 'local-beta' }, body: JSON.stringify({ worldId: before.worldId, expectedRevision: before.revision, state: {} }) })
     assert.equal(adminWrite.status, 200)
@@ -131,21 +132,21 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     assert.equal('token' in listedRelays[0], false)
     const uploadHeaders = { Authorization: `Bearer ${relay.token}`, 'Content-Type': 'application/json', 'X-ShipOS-Relay': 'telemetry-v1' }
     assert.equal((await fetch(`${base}/api/relay/telemetry`, { method: 'POST', headers: uploadHeaders, body: JSON.stringify(packet()) })).status, 202)
-    const viewerLatest = await fetch(`${base}/api/telemetry/latest`, { headers: { Cookie: viewer.session } })
+    const viewerLatest = await fetch(`${base}/api/telemetry/latest`, { headers: { Cookie: admin.session } })
     assert.equal(viewerLatest.status, 200)
     assert.equal((await viewerLatest.json()).worldName, 'Relay Star System')
-    const hostedStatus = await (await fetch(`${base}/api/status`, { headers: { Cookie: viewer.session } })).json()
+    const hostedStatus = await (await fetch(`${base}/api/status`, { headers: { Cookie: admin.session } })).json()
     assert.equal(hostedStatus.telemetry.connected, true)
     assert.equal(hostedStatus.worldName, 'Relay Star System')
     t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
     t.mock.timers.tick(31_000)
-    const staleStatus = await (await fetch(`${base}/api/status`, { headers: { Cookie: viewer.session } })).json()
+    const staleStatus = await (await fetch(`${base}/api/status`, { headers: { Cookie: admin.session } })).json()
     assert.equal(staleStatus.telemetry.connected, false)
-    assert.equal((await (await fetch(`${base}/api/telemetry/latest`, { headers: { Cookie: viewer.session } })).json()).x, 10)
+    assert.equal((await (await fetch(`${base}/api/telemetry/latest`, { headers: { Cookie: admin.session } })).json()).x, 10)
     const resumedPacket = { ...packet(), sequence: 2, x: 12345 }
     assert.equal((await fetch(`${base}/api/relay/telemetry`, { method: 'POST', headers: uploadHeaders, body: JSON.stringify(resumedPacket) })).status, 202)
-    assert.equal((await (await fetch(`${base}/api/status`, { headers: { Cookie: viewer.session } })).json()).telemetry.connected, true)
-    assert.equal((await (await fetch(`${base}/api/telemetry/latest`, { headers: { Cookie: viewer.session } })).json()).x, 12345)
+    assert.equal((await (await fetch(`${base}/api/status`, { headers: { Cookie: admin.session } })).json()).telemetry.connected, true)
+    assert.equal((await (await fetch(`${base}/api/telemetry/latest`, { headers: { Cookie: admin.session } })).json()).x, 12345)
     assert.equal((await fetch(`${base}/api/admin/relay-devices`, { method: 'POST', headers: { Cookie: viewer.session, 'Content-Type': 'application/json', 'X-ShipOS-Client': 'local-beta' }, body: JSON.stringify({ label: 'Forbidden' }) })).status, 403)
     assert.equal((await fetch(`${base}/api/admin/relay-devices`, { method: 'POST', headers: { Cookie: admin.session, 'Content-Type': 'application/json', 'X-ShipOS-Client': 'local-beta' }, body: JSON.stringify({ id: relay.id, revoke: true }) })).status, 200)
     assert.equal((await fetch(`${base}/api/relay/telemetry`, { method: 'POST', headers: uploadHeaders, body: JSON.stringify(packet()) })).status, 401)
@@ -158,6 +159,9 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     assert.equal(asset.headers.get('vary'), 'Cookie')
     const crossOrigin = await fetch(base + '/api/state', { method: 'PUT', headers: { Cookie: admin.session, Origin: 'https://evil.example', 'X-ShipOS-Client': 'local-beta', 'Content-Type': 'application/json' }, body: '{}' })
     assert.equal(crossOrigin.status, 403)
+    ownerLogin = 'another-admin'
+    assert.equal((await fetch(base + '/api/state', { headers: { Cookie: admin.session } })).status, 403, 'generic administrator with echoboard display name is not the owner')
+    ownerLogin = 'echoboard'
     demoted = true
     const demotedWrite = await fetch(base + '/api/state', { method: 'PUT', headers: { Cookie: admin.session, 'X-ShipOS-Client': 'local-beta', 'Content-Type': 'application/json' }, body: '{}' })
     assert.equal(demotedWrite.status, 403)

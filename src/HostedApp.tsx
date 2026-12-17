@@ -4,15 +4,20 @@ import { InstallerDownload, ModDownloads, appVersion, modDownload } from './ModD
 import { ShipOSPage } from './ShipOSPage'
 import { initializeLocalState, localApi } from './localState'
 import type { LocalSession, WorldState } from './localState'
+import { PublicFlightApp } from './PublicFlightApp'
 
 type HostedReady = { session: LocalSession; world: WorldState }
 type HostedStatus = { worldName: string; telemetry: { connected: boolean; stamp: string | null; receivedAt?: string | null; error: string } }
 type RelayDevice = { id: string; label: string; createdAt: string; lastSeenAt: string | null }
-let hostedBoot: Promise<HostedReady> | undefined
+let hostedBoot: Promise<HostedReady | null> | undefined
 
 function bootHosted() {
   return hostedBoot ??= (async () => {
-    const session = await localApi<LocalSession>('/api/session')
+    const response = await fetch('/api/session', { cache: 'no-store' })
+    if (response.status === 401 || response.status === 403) return null
+    if (!response.ok) throw Error('Owner sign-in is temporarily unavailable.')
+    const session = await response.json() as LocalSession
+    if (session.role !== 'admin') return null
     const world = await localApi<WorldState>('/api/state')
     initializeLocalState(session, world, true)
     return { session, world }
@@ -37,7 +42,7 @@ function HostedAccess({ session }: { session: LocalSession }) {
     <section className="betaSettingsSection">
       <h3>WordPress access</h3>
       <p>Signed in as <strong>{session.displayName || 'an Echoboard member'}</strong>.</p>
-      <p>{administrator ? 'Administrator access: shared ShipOS records can be edited.' : 'Read-only access: you can browse ShipOS and relayed telemetry, but shared records cannot be changed.'}</p>
+      <p>Owner access: only the verified echoboard administrator account can open private records, configuration and downloads. Everyone else sees the public flight display.</p>
       <a href="/auth/logout">End this ShipOS session</a>
     </section>
     {administrator && <section className="betaSettingsSection">
@@ -51,7 +56,7 @@ function HostedAccess({ session }: { session: LocalSession }) {
       })}>Create relay key</button>
       {newToken && <div className="betaQr"><p><strong>Copy this key now.</strong> It is shown only once.</p><label>Telemetry relay key<input readOnly value={newToken} onFocus={event => event.currentTarget.select()} /></label><button disabled={busy} onClick={() => void navigator.clipboard.writeText(newToken).then(() => setMessage('Relay key copied. Paste it into the local ShipOS Configuration drawer.')).catch(() => setMessage('Automatic copy was blocked. Select the key above and copy it manually.'))}>Copy relay key</button></div>}
       {devices.map(device => <div className="betaDevice" key={device.id}><span>{device.label}<small>{device.lastSeenAt ? `Last upload ${new Date(device.lastSeenAt).toLocaleString()}` : 'Never connected'}</small></span><b>Telemetry + navigation display</b><button disabled={busy} onClick={() => void act(async () => { await localApi('/api/admin/relay-devices', { id: device.id, revoke: true }); setNewToken('') })}>Revoke</button></div>)}
-      <p className="betaMuted">Only administrators can change a route here; viewers can watch it. Keys can read/write the broadcast world's destination and cruise speed, but cannot read story records, steer ships, send AI chat or approve game actions.</p>
+      <p className="betaMuted">Only the echoboard owner can change a route here; public visitors can watch it, including its name and exact XYZ. Keys can read/write the broadcast world's destination and cruise speed, but cannot read story records, steer ships, send AI chat or approve game actions.</p>
     </section>}
     {message && <p role="status" className="betaNotice">{message}</p>}
   </div>
@@ -64,15 +69,21 @@ export function HostedApp() {
   const [page, setPage] = useState<'telemetry' | 'story'>(() => new URLSearchParams(location.search).get('page') === 'story' ? 'story' : 'telemetry')
   useEffect(() => {
     let cancelled = false
-    void bootHosted().then(value => { if (!cancelled) { setReady(value); void localApi<HostedStatus>('/api/status').then(setStatus).catch(() => undefined) } }).catch((reason: Error & { status?: number }) => {
-      if (reason.status === 401) { window.location.assign('/auth/start'); return }
+    let timer: number | undefined
+    void bootHosted().then(value => {
+      if (cancelled || !value) return
+      setReady(value)
+      const refresh = () => void localApi<HostedStatus>('/api/status').then(value => { if (!cancelled) setStatus(value) }).catch(() => { if (!cancelled) setStatus(current => current ? { ...current, telemetry: { ...current.telemetry, connected: false } } : current) })
+      refresh()
+      timer = window.setInterval(refresh, 3000)
+    }).catch((reason: Error) => {
       if (!cancelled) setError(reason.message)
     })
-    const timer = window.setInterval(() => { if (!cancelled) void localApi<HostedStatus>('/api/status').then(setStatus).catch(() => setStatus(current => current ? { ...current, telemetry: { ...current.telemetry, connected: false } } : current)) }, 3000)
-    const accessLost = () => { setReady(null); window.location.replace('/auth/start') }
+    const accessLost = () => { setReady(null); window.location.replace('/') }
     window.addEventListener('shipos:access-lost', accessLost)
     return () => { cancelled = true; window.clearInterval(timer); window.removeEventListener('shipos:access-lost', accessLost) }
   }, [])
+  if (!ready) return <PublicFlightApp />
   const readOnly = ready?.session.role !== 'admin'
   const hasTelemetrySnapshot = Boolean(status?.telemetry.stamp)
   const telemetryStatusLabel = status?.telemetry.connected

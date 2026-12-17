@@ -16,7 +16,7 @@ let hostedSession = false
 const localKeys = new Set([
   'shipos-current-position', 'shipos-last-telemetry-packet', 'shipos-telemetry-history',
   'shipos-contact-memory', 'shipos-contact-memory-visible', 'shipos-bridge-config',
-  'shipos-display-preferences', 'shipos-alarm-sound-uplink-enabled', 'shipos-contact-search',
+  'shipos-display-preferences', 'shipos-alarm-sound-uplink-enabled', 'shipos-alarm-audio-muted', 'shipos-contact-search',
   'shipos-contact-sort', 'shipos-contact-filters', 'shipos-body-scale-mode', 'shipos-echomail-folder', 'shipos-echomail-search',
   'shipos-planetary-chart-overrides', 'shipos-map-camera-mode',
 ])
@@ -40,7 +40,7 @@ export async function localApi<T>(route: string, body?: unknown, method = 'POST'
     method, headers: { 'Content-Type': 'application/json', 'X-ShipOS-Client': 'local-beta' }, body: JSON.stringify(body),
   }) })
   const value = await response.json()
-  if (hostedSession && response.status === 401) {
+  if (hostedSession && (response.status === 401 || response.status === 403)) {
     cache.clear(); pending.clear(); conflict = true
     window.dispatchEvent(new Event('shipos:access-lost'))
   }

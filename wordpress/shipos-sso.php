@@ -24,6 +24,10 @@ function shipos_sso_base64url($value) {
     return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
 }
 
+function shipos_sso_role($user) {
+    return $user->user_login === 'echoboard' && in_array('administrator', (array)$user->roles, true) ? 'admin' : 'viewer';
+}
+
 function shipos_sso_home() {
     shipos_sso_headers();
     $state = isset($_GET['state']) && is_string($_GET['state']) ? sanitize_text_field(wp_unslash($_GET['state'])) : '';
@@ -59,7 +63,8 @@ function shipos_sso_issue() {
         'iss' => home_url('/'),
         'aud' => 'shipos',
         'name' => (string) $user->display_name,
-        'role' => in_array('administrator', (array) $user->roles, true) ? 'admin' : 'viewer',
+        'login' => (string) $user->user_login,
+        'role' => shipos_sso_role($user),
         'iat' => $now,
         'exp' => $now + 60,
         'jti' => shipos_sso_base64url(random_bytes(24)),
@@ -93,7 +98,7 @@ function shipos_sso_verify() {
         wp_send_json(['valid'=>false]);
     }
     wp_send_json(['valid'=>true, 'sub'=>(string)$user->ID, 'name'=>(string)$user->display_name,
-        'role'=>in_array('administrator', (array)$user->roles, true) ? 'admin' : 'viewer']);
+        'login'=>(string)$user->user_login, 'role'=>shipos_sso_role($user)]);
 }
 
 add_action('admin_post_shipos_sso', 'shipos_sso_issue');

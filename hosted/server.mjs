@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validStateField } from '../runtime/validate.mjs'
 import { validatePacket } from '../runtime/server.mjs'
+import { publicFlightSnapshot, publicFlightAsset } from './public-flight.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -122,7 +123,9 @@ export async function createHostedShipOsServer(options = {}) {
       db.prepare('DELETE FROM sessions WHERE tokenHash=?').run(digest(raw))
       return null
     }
-    return { id: row.wpUserId, displayName: String(checked.name || 'Echoboard member').slice(0, 120), role: checked.role }
+    // Never grant access from display names or the generic WordPress admin role alone.
+    const role = checked.role === 'admin' && checked.login === 'echoboard' ? 'admin' : 'viewer'
+    return { id: row.wpUserId, displayName: String(checked.name || 'Echoboard member').slice(0, 120), role }
   }
   const latestTelemetryRow = () => db.prepare('SELECT relayId,worldId,stamp,receivedAt,packet FROM relayPackets ORDER BY id DESC LIMIT 1').get()
   const telemetryStatus = () => {
@@ -181,6 +184,13 @@ export async function createHostedShipOsServer(options = {}) {
       const url = new URL(req.url, publicUrl)
       const route = url.pathname
       if (route === '/healthz' && req.method === 'GET') return json(res, 200, { ok: true })
+      if (route === '/api/public/flight') {
+        if (req.method !== 'GET') throw fail(405, 'Public flight data is read-only.')
+        const row = latestTelemetryRow()
+        // Direct read: a spectator cannot create navigation records or select another world.
+        const plan = row ? db.prepare('SELECT plan FROM navigation_plans WHERE worldId=?').get(row.worldId)?.plan : null
+        return json(res, 200, publicFlightSnapshot(row ? JSON.parse(row.packet) : null, plan ? JSON.parse(plan) : null, row?.receivedAt))
+      }
       if (route === '/auth/start' && req.method === 'GET') {
         const state = token()
         const destination = new URL(wpSsoUrl)
@@ -223,9 +233,11 @@ export async function createHostedShipOsServer(options = {}) {
         if (!observed || body.worldId !== observed.worldId) throw fail(403, 'Navigation is limited to the world currently broadcast by this relay.')
         return json(res, 200, Object.hasOwn(body, 'plan') ? navigation.write(body) : navigation.read(body.worldId))
       }
-      const user = await authenticate(req)
+      const publicAsset = publicFlightAsset(route)
+      const user = publicAsset ? null : await authenticate(req)
       if (route.startsWith('/api/')) {
         if (!user) throw fail(401, 'A WordPress session is required.')
+        if (route !== '/api/session' && user.role !== 'admin') throw fail(403, 'Only the echoboard account can access private ShipOS data. The public flight view is available at /.')
         const write = !['GET', 'HEAD'].includes(req.method)
         if (req.headers.origin && req.headers.origin !== publicUrl.origin) throw fail(403, 'Cross-origin requests are not allowed.')
         if (write && req.headers['x-shipos-client'] !== 'local-beta') throw fail(403, 'Missing request protection.')
@@ -248,7 +260,7 @@ export async function createHostedShipOsServer(options = {}) {
         if (route === '/api/status' && req.method === 'GET') {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
-          return json(res, 200, { version: '0.2.0-beta.13', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          return json(res, 200, { version: '0.2.0-beta.14', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()
@@ -281,12 +293,14 @@ export async function createHostedShipOsServer(options = {}) {
         }
         throw fail(404, 'No such hosted API.')
       }
-      if (!user) return redirect(res, '/auth/start')
+      if (!publicAsset && !user) return redirect(res, '/auth/start')
+      if (!publicAsset && user?.role !== 'admin') throw fail(403, 'Only the echoboard account can access private ShipOS resources.')
       if (!['GET', 'HEAD'].includes(req.method)) throw fail(405, 'Read-only resource.')
       let filename = path.resolve(staticDir, '.' + decodeURIComponent(route))
       if (!filename.startsWith(path.resolve(staticDir) + path.sep) && filename !== path.resolve(staticDir)) throw fail(403, 'Invalid path.')
       if (route === '/' || (!path.extname(route) && !existsSync(filename))) filename = path.join(staticDir, 'index.html')
       if (!existsSync(filename) || !statSync(filename).isFile()) throw fail(404, 'Resource not found. Build the hosted bundle first.')
+      if (!realpathSync(filename).startsWith(realpathSync(staticDir) + path.sep)) throw fail(403, 'Invalid resource path.')
       const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' }[path.extname(filename)] || 'application/octet-stream'
       const archive = path.extname(filename) === '.zip'
       const installer = path.extname(filename) === '.exe'

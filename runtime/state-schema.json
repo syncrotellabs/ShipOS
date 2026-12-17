@@ -26,6 +26,9 @@
   "shipos-alarm-sound-uplink-enabled": {
     "type": "boolean"
   },
+  "shipos-alarm-audio-muted": {
+    "type": "boolean"
+  },
   "shipos-current-position": {
     "type": "object",
     "fields": {

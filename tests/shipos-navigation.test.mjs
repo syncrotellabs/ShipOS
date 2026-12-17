@@ -21,7 +21,7 @@ async function fixture(t, { hosted = true } = {}) {
   const secret = 'navigation-test-secret-at-least-32-characters'
   const servers = []
   t.after(async () => { for (const server of servers.reverse()) await server.close(); assert.ok(path.basename(root).startsWith('shipos-navigation-')); await rm(root, { recursive: true, force: true }) })
-  const cloud = hosted ? await createHostedShipOsServer({ dataDir: path.join(root, 'cloud'), port: 0, publicUrl: 'http://127.0.0.1:0', sharedSecret: secret, allowHttp: true, verifySession: async row => ({ valid: true, sub: row.wpUserId, role: row.wpUserId === '1' ? 'admin' : 'viewer', name: 'Test' }) }) : null
+  const cloud = hosted ? await createHostedShipOsServer({ dataDir: path.join(root, 'cloud'), port: 0, publicUrl: 'http://127.0.0.1:0', sharedSecret: secret, allowHttp: true, verifySession: async row => ({ valid: true, sub: row.wpUserId, login: row.wpUserId === '1' ? 'echoboard' : 'member', role: row.wpUserId === '1' ? 'admin' : 'viewer', name: 'Test' }) }) : null
   if (cloud) servers.push(cloud)
   const cloudUrl = cloud ? `http://127.0.0.1:${cloud.port}` : ''
   const call = (base, cookie) => (route, body, method = 'POST', extra = {}) => fetch(base + route, { headers: { Cookie: cookie, 'Content-Type': 'application/json', 'X-ShipOS-Client': 'local-beta', ...extra }, ...(body === undefined ? {} : { method, body: JSON.stringify(body) }) })
@@ -110,8 +110,8 @@ test('navigation requires authorized editors, trusted origins, bound relay world
   const body = { worldId, expectedRevision: current.revision, authority: 'hosted', plan: plan() }
   assert.equal((await fetch(cloudUrl + route)).status, 401)
   assert.equal((await fetch(a.app.url + route)).status, 401)
-  assert.equal((await viewer(route)).status, 200)
-  assert.equal((await (await viewer(route)).json()).canEdit, false)
+  assert.equal((await viewer(route)).status, 403)
+  assert.equal((await viewer('/api/public/flight')).status, 200)
   assert.equal((await viewer('/api/navigation', body, 'PUT')).status, 403)
   assert.equal((await admin('/api/navigation', body, 'PUT', { Origin: 'https://attacker.example' })).status, 403)
   assert.equal((await a.request('/api/navigation', body, 'PUT', { 'X-ShipOS-Client': '' })).status, 403)

@@ -18,7 +18,7 @@ type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: 
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
 type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
 type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
-const fallbackVersion = '0.2.0-beta.13'
+const fallbackVersion = '0.2.0-beta.14'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
 & .\\public\\shipos\\addons\\shipos-local-telemetry-mod\\install-shipos-local-telemetry-mod.cmd`
@@ -252,8 +252,8 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
       <p className="betaMuted">Status: {gameChatEnabled ? 'Enabled' : 'Off'}{status?.gameChat.error ? ` · ${status.gameChat.error}` : ''}{status?.gameChat.lastReplyAt ? ` · last reply ${new Date(status.gameChat.lastReplyAt).toLocaleString()}` : ''}.</p>
     </section>
     <section className="betaSettingsSection"><h3>Optional Echoboard telemetry relay</h3>
-      <p>Send live Space Engineers telemetry to <code>shipos.echoboardhq.com</code> over outbound HTTPS so a WordPress-authenticated browser on another computer can view it. No inbound port or home-network forwarding is required.</p>
-      <p><strong>This includes ship position, status, contacts, saved GPS coordinates, and two-way flight-path display updates.</strong> Authorized consoles share one destination and cruise speed per game world. Story records and Ollama prompts are not included. No steering, blocks, inventory, crew or credits can be controlled through the relay. Offline route changes are not queued; reconnect and try again.</p>
+      <p>Send live Space Engineers telemetry to <code>shipos.echoboardhq.com</code> over outbound HTTPS. Anyone can watch the public map, labels, exact XYZ, course, horizon and synthetic FLIR without signing in. No inbound port or home-network forwarding is required.</p>
+      <p><strong>Ship/GPS/contact labels, exact positions and the destination are public, including the last known snapshot after disconnecting.</strong> Full telemetry and hosted records remain private to the echoboard owner account. Authorized consoles share one destination and cruise speed per game world. Story records and Ollama prompts are not uploaded. No steering, blocks, inventory, crew or credits can be controlled through the relay. Offline route changes are not queued; reconnect and try again.</p>
       <label>One-time relay key from the hosted administrator page<input type="password" autoComplete="off" value={relayToken} onChange={event => setRelayToken(event.target.value)} placeholder="shipos_relay_…" maxLength={80} /></label>
       <div className="betaActions"><button disabled={busy || status?.relay.enabled || !relayToken.trim()} onClick={() => void act(async () => {
         await localApi('/api/admin/relay', { enabled: true, token: relayToken.trim() }); setRelayToken(''); setMessage('Secure telemetry relay enabled. The next game packet will be uploaded.')

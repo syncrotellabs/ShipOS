@@ -1,4 +1,14 @@
-# ShipOS 0.2.0-beta.13 named block damage alarms
+# ShipOS 0.2.0-beta.14 browser alarm tones and public flight view
+
+Date: 2026-12-17. App/helper update; telemetry mod **2026.12.17.5** is unchanged.
+
+- Wired the existing local alarm preference to synthesized web audio: an Apollo-inspired repeating double beep for the red master warning and a softer, lower caution chime. Existing local tests preview the tones; no game command is sent.
+- Added a remembered browser-local Mute/Unmute control immediately beside Preference. Mute does not acknowledge or hide the visual alarm. Reset, caution expiry, disabling sound and page cleanup stop playback. Browser autoplay restrictions and unavailable audio are surfaced in the control.
+- Stale telemetry stays visible but does not sound an alarm. No mod or collector update is required for browser audio.
+- Added an anonymous, read-only hosted flight view with labels, exact XYZ, current destination/ETA, artificial horizon and synthetic FLIR. A server-side allowlist strips mission/personnel records, block details, world/session identities, notes and connection details. Last-known flight snapshots remain public after the game disconnects.
+- Hosted private reads, edits, downloads and configuration now require the verified WordPress login `echoboard` with administrator role. Other WordPress administrators and members have public flight access only. The local PC's existing access and pairing model is unchanged.
+
+## Previous: 0.2.0-beta.13 named block damage alarms
 
 Date: 2026-12-17. App/helper update; named damage reports require mod **2026.12.17.5**.
 

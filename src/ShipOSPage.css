@@ -864,7 +864,7 @@
 
 .shipOsTacticalCommandBar {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 5px;
   align-items: stretch;
   padding: 6px 10px;
@@ -962,6 +962,14 @@
   color: #f4eadb;
   box-shadow: inset 0 0 0 1px rgba(61, 255, 147, 0.18);
 }
+
+.shipOsTacticalCommandBar .shipOsAlarmMute.active {
+  border-color: #e8bd19;
+  background: rgba(232, 189, 25, 0.13);
+  color: #ffe59b;
+}
+
+.shipOsAlarmMute small { font-size: 10px; line-height: 1.2; }
 
 .shipOsTacticalCommandBar output {
   grid-column: 1 / -1;
@@ -4319,7 +4327,7 @@ body.shipOsFullscreenActive {
   }
 
   .shipOsTacticalCommandBar {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 3px;
     padding: 5px;
   }
@@ -4329,8 +4337,14 @@ body.shipOsFullscreenActive {
   }
 
   .shipOsTacticalCommandBar button {
+    grid-column: span 2;
     min-height: 46px;
     padding: 4px 2px;
+  }
+
+  .shipOsTacticalCommandBar .shipOsAlarmSoundUplink,
+  .shipOsTacticalCommandBar .shipOsAlarmMute {
+    grid-column: span 3;
   }
 
   .shipOsTacticalCommandBar button span {
