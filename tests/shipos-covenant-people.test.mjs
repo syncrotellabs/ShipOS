@@ -6,6 +6,7 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 import * as covenant from '../src/covenant.ts'
+import { portraitOptions } from '../src/portraitCatalog.ts'
 
 const source = await readFile(new URL('../src/CovenantPeople.tsx', import.meta.url), 'utf8')
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText
@@ -17,10 +18,11 @@ const { CovenantPeople, assertCovenantProfileUnchanged } = componentModule.expor
 function person(changes = {}) {
   return { id: 'person-one', name: 'Dr. Ada Vale', source: 'generated', specialty: 'Doctor', qualifications: ['Emergency medicine', 'Zero-G transfer'], biography: 'A reliable medic who likes long voyages.', rate: 1200, employment: 'available', hireTerm: 'voyage', history: [], ...changes }
 }
-function render(state, readOnly = false) {
+function render(state, readOnly = false, options = {}) {
   return renderToStaticMarkup(createElement(CovenantPeople, {
     state, readOnly, portraits: [], portrait: () => createElement('span', { 'aria-hidden': true }, 'Portrait'),
     setState: () => assert.fail('render must not update records'), onHire: () => assert.fail('render must not hire'), onOpenCrew: () => assert.fail('render must not deploy'),
+    ...options,
   }))
 }
 
@@ -109,4 +111,98 @@ test('employment confirmations reject stale terms and preserve the terms origina
   assert.equal(confirmation.rate, 500)
   assert.equal(latest.rate, 900)
   assert.equal(latest.employment, 'hired')
+})
+
+test('every saved portrait-library contact has its own identity, visible portrait, and editable profile entry', () => {
+  const state = covenant.reconcilePortraitContacts(covenant.createCovenantState(), 'world-people-fixture', portraitOptions)
+  const renderedPortraits = []
+  const html = render(state, false, {
+    portraits: portraitOptions,
+    portrait: id => { renderedPortraits.push(id); return createElement('i', { 'data-portrait-id': id }) },
+    onImportPortraitContacts: () => assert.fail('render must not populate records'),
+    onManageBerth: () => assert.fail('render must not navigate or assign a bed'),
+  })
+  assert.equal(state.people.length, 84)
+  assert.equal((html.match(/data-person-id=/g) || []).length, 84)
+  assert.equal((html.match(/role="img" aria-label="Portrait of /g) || []).length, 84)
+  assert.deepEqual(renderedPortraits, portraitOptions.map(portrait => portrait.id))
+  assert.match(html, /Portrait library <span>84<\/span>/)
+  assert.match(html, /Portrait-library NPC contact/)
+  assert.match(html, /Add portrait contacts/)
+  assert.equal((html.match(/>Open profile<\/button>/g) || []).length, 84)
+  assert.equal((html.match(/>Quarters \/ bed<\/button>/g) || []).length, 84)
+  assert.doesNotMatch(html, /Confirm passenger record|Confirm patient record/)
+})
+
+test('patient categories use medical passenger allocations and recorded care, never a doctor occupation alone', () => {
+  const people = [person({ id: 'doctor' }), person({ id: 'patient', name: 'Ada Patient', specialty: 'Surveyor', employment: 'unavailable' }), person({ id: 'escort', name: 'Ada Escort', specialty: 'Steward', employment: 'unavailable' }), person({ id: 'legacy', name: 'Legacy Patient', specialty: 'Engineer', employment: 'unavailable', passengerId: 'legacy-file' })]
+  const state = { ...covenant.createCovenantState(), people, contracts: [{ id: 'medical-ride', status: 'accepted', clientId: 'patient', personIds: ['patient', 'escort'], medicalBeds: 1 }] }
+  const html = render(state, false, { passengers: [{ id: 'legacy-file', name: 'Legacy Patient', status: 'Aboard', medical: 'Captain marked medical transport requested.' }] })
+  assert.match(html, /Patients <span>2<\/span>/)
+  assert.match(html, /Passengers <span>3<\/span>/)
+  assert.match(html, /Other contacts <span>1<\/span>/)
+  const doctorCard = html.split('data-person-id="doctor"')[1].split('</article>')[0]
+  const escortCard = html.split('data-person-id="escort"')[1].split('</article>')[0]
+  assert.doesNotMatch(doctorCard, /<span>Patient<\/span>/)
+  assert.doesNotMatch(escortCard, /<span>Patient<\/span>/)
+})
+
+test('a requested canonical profile exposes explicit passenger and patient admission without performing either action', () => {
+  const state = { ...covenant.createCovenantState(), people: [person({ id: 'first', name: 'Same Name', biography: 'First stable identity' }), person({ id: 'second', name: 'Same Name', biography: 'Second stable identity' })] }
+  const options = {
+    requestedPerson: { id: 'second', sequence: 1 },
+    onManageBerth: () => assert.fail('render must not choose a berth'),
+    onAddTraveler: () => assert.fail('render must not admit a passenger or patient'),
+  }
+  const html = render(state, false, options)
+  const profile = html.split('class="shipOsPanel covenantPersonFile"')[1].split('</article>')[0]
+  assert.match(profile, /Second stable identity/)
+  assert.doesNotMatch(profile, /First stable identity/)
+  assert.match(profile, /Manage berth in Quarters/)
+  assert.match(profile, />Add as passenger<\/button>/)
+  assert.match(profile, />Record as patient<\/button>/)
+  assert.doesNotMatch(profile, /Confirm passenger record|Confirm patient record/)
+  const readOnly = render(state, true, options)
+  assert.match(readOnly, /disabled="">Add as passenger<\/button>/)
+  assert.match(readOnly, /disabled="">Record as patient<\/button>/)
+  assert.match(readOnly, /<button type="button">Manage berth in Quarters<\/button>/)
+})
+
+test('a crew member can review a patient record without being relabeled as a passenger or changing employment', () => {
+  const member = person({ employment: 'hired', crewId: 'existing-crew' })
+  const html = render({ ...covenant.createCovenantState(), people: [member] }, false, {
+    requestedPerson: { id: member.id, sequence: 1 },
+    onAddTraveler: () => assert.fail('medical role changes require an explicit confirmation'),
+    onImportPortraitContacts: () => assert.fail('no catalog import during render'),
+  })
+  assert.match(html, /Crew member/)
+  assert.match(html, />Record as patient<\/button>/)
+  assert.doesNotMatch(html, />Add as passenger<\/button>/)
+  assert.match(html, /Detailed crew file/)
+  assert.equal(member.employment, 'hired')
+})
+
+test('historical relationship badges do not hide admission when no linked passenger file exists', () => {
+  const profile = person({ specialty: 'Patient' })
+  const state = { ...covenant.createCovenantState(), people: [profile], contracts: [{ id: 'offered-trip', title: 'Proposed ride', createdAt: 1, originName: 'A', destinationName: 'B', status: 'offered', clientId: profile.id, personIds: [profile.id], medicalBeds: 1 }] }
+  const html = render(state, false, { requestedPerson: { id: profile.id, sequence: 1 }, onAddTraveler: () => assert.fail('render must not register anyone') })
+  assert.match(html, />Add as passenger<\/button>/)
+  assert.match(html, />Record as patient<\/button>/)
+  assert.doesNotMatch(html, /Confirm passenger record|Confirm patient record/)
+})
+
+test('archived passengers have explicit re-admission reviews while dual-role contacts expose both detailed files', () => {
+  const profile = person({ passengerId: 'past-passenger', crewId: 'past-crew' })
+  const options = { requestedPerson: { id: profile.id, sequence: 1 }, passengers: [{ id: 'past-passenger', name: profile.name, status: 'Delivered', medical: 'Existing care notes' }], onAddTraveler: () => assert.fail('render must not readmit'), onOpenRecord: () => assert.fail('render must not open a record') }
+  const state = { ...covenant.createCovenantState(), people: [profile] }
+  const html = render(state, false, options)
+  assert.match(html, /Review passenger re-admission/)
+  assert.match(html, /Review patient re-admission/)
+  assert.match(html, /previous passenger record is delivered/)
+  assert.match(html, />Detailed crew file<\/button>/)
+  assert.match(html, />Passenger &amp; care file<\/button>/)
+  assert.doesNotMatch(html, /Confirm patient re-admission|Confirm passenger re-admission/)
+  const readonly = render(state, true, options)
+  assert.match(readonly, /disabled="">Review patient re-admission/)
+  assert.match(readonly, /disabled="">Passenger &amp; care file/)
 })

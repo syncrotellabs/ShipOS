@@ -26,6 +26,9 @@ export type CovenantPerson = {
   employment: 'available' | 'hired' | 'unavailable'
   hireTerm: 'voyage' | 'ongoing'
   portraitId?: string
+  /** Immutable catalog provenance; changing a displayed portrait never creates a second contact. */
+  catalogId?: string
+  catalogWorldId?: string
   crewId?: string
   passengerId?: string
   history: CovenantHistory[]
@@ -60,11 +63,12 @@ export type CovenantContract = {
   settledAt?: number
   reservedBeds: CovenantReservation[]
 }
-export type CovenantState = { version: 1; vessel: CovenantVessel | null; stops: CovenantStop[]; people: CovenantPerson[]; contracts: CovenantContract[]; boardCycle: number; cruisePlan?: CovenantCruisePlan }
+export type CovenantState = { version: 1; vessel: CovenantVessel | null; stops: CovenantStop[]; people: CovenantPerson[]; contracts: CovenantContract[]; boardCycle: number; cruisePlan?: CovenantCruisePlan; portraitCatalog?: { worldId: string; representedIds: string[] } }
 /** Only confirmed functional beds on the registered ship should be passed in. */
 export type CovenantBed = { id: string; label?: string; designation: 'captain' | 'crew' | 'passenger' | 'medical' | ''; ownerPersonId?: string; functional: boolean; confirmed: boolean }
 export type CovenantLegacyCrew = { id: string; name: string; role: string; clearance: string; employment?: string; credentials?: string[]; notes?: string; rateMonthly?: number; portraitId?: string; npcRole?: CovenantPerson['npcRole']; npcModel?: CovenantPerson['npcModel']; suitColor?: string }
 export type CovenantLegacyPassenger = { id: string; name: string; status: string; notes?: string; portraitId?: string; medical?: string }
+export type CovenantPortraitContact = { id: string; label: string; specialty: string }
 export type CovenantTemplate = { id: string; family: CovenantService; title: string; description: string; reason: string; passengers: number; medicalBeds: number; cargoKg: number; basePay: number; requiredSpecialty?: string }
 
 export const COVENANT_LIMITS = { stops: 32, people: 2000, contracts: 2000, history: 200, cargoKg: 1_000_000_000, money: 1_000_000_000, durationMinutes: 525600 }
@@ -183,6 +187,59 @@ export function reconcilePeople(state: CovenantState, crew: CovenantLegacyCrew[]
     people.push({ id: nextId('passenger', person.id), name: viewText(person.name, 120, 'Unnamed passenger contact'), source: 'imported', specialty: 'Traveler', qualifications: [], biography: viewText(person.notes, 4000, 'Imported from the existing passenger manifest.'), rate: 0, employment: 'unavailable', hireTerm: 'voyage', passengerId: person.id, history: [], ...(safeLink(person.portraitId) ? { portraitId: person.portraitId } : {}) })
   }
   return people.length === state.people.length ? state : { ...state, people }
+}
+
+/** Materialize the bundled portrait gallery as independent, editable NPC contacts.
+ * Call after legacy import, then explicitly persist the returned state. All initial
+ * fields are deterministic so two consoles initialize the same world identically.
+ * Existing identities, edited portraits, employment, and history are never reset.
+ */
+export function reconcilePortraitContacts(state: CovenantState, worldId: string, entries: readonly CovenantPortraitContact[]): CovenantState {
+  if (!/^[a-zA-Z0-9_-]{8,80}$/.test(worldId) || ['unassigned-world', 'hosted-world'].includes(worldId) || (state.vessel && state.vessel.worldId !== worldId) || (state.portraitCatalog && state.portraitCatalog.worldId !== worldId)) return state
+  const people = [...state.people]
+  const representedIds = [...(state.portraitCatalog?.representedIds || [])]
+  for (const entry of entries) {
+    if (!/^portrait-[a-z0-9-]{1,50}$/.test(entry.id) || !entry.label.trim() || entry.label.length > 120 || !entry.specialty.trim() || entry.specialty.length > 120 || /[\u0000-\u001f\u007f]/.test(entry.label + entry.specialty) || representedIds.includes(entry.id)) continue
+    if (representedIds.length >= COVENANT_LIMITS.people) break
+    // A face already selected for one or several saved contacts is represented.
+    // Keep all identities and original source types untouched; do not guess which
+    // person a shared image belongs to. This receipt also survives portrait edits.
+    if (people.some(person => person.portraitId === entry.id || (person.catalogId === entry.id && person.catalogWorldId === worldId))) { representedIds.push(entry.id); continue }
+    if (people.length >= COVENANT_LIMITS.people) continue
+    // Full world provenance remains above. Bounded IDs also fit the game bridge's
+    // 100-character, alphanumeric/hyphen crew identifiers after its prefix.
+    const id = `catalog-${hash(worldId).toString(36)}-${hash(`covenant:${worldId}`).toString(36)}-${entry.id}`
+    // A deliberate authored ID collision is preserved, not replaced or silently renamed.
+    if (people.some(person => person.id === id)) continue
+    const qualifications = [
+      ...(/\b(doctor|surgeon)\b/i.test(entry.label) ? ['Medical doctor'] : []),
+      ...(/\bpilot\b/i.test(`${entry.label} ${entry.specialty}`) ? ['Pilot'] : []),
+      ...(/\bengineer(?:ing)?\b/i.test(`${entry.label} ${entry.specialty}`) ? ['Engineer'] : []),
+    ]
+    people.push({
+      id, name: entry.label, source: 'generated', specialty: entry.specialty,
+      qualifications,
+      biography: `${entry.label} is a Covenant NPC contact specializing in ${entry.specialty.toLowerCase()}. This editable profile comes from the ShipOS portrait catalog, not a connected player or a spawned game character. Record personal details and negotiate hiring terms before engagement.`,
+      rate: 0, employment: 'available', hireTerm: 'voyage', portraitId: entry.id,
+      catalogId: entry.id, catalogWorldId: worldId, history: [], npcRole: 'CREW',
+    })
+    representedIds.push(entry.id)
+  }
+  return people.length === state.people.length && representedIds.length === (state.portraitCatalog?.representedIds.length || 0) ? state : { ...state, people, portraitCatalog: { worldId, representedIds } }
+}
+
+/** Relationship badges are derived from existing links, never competing profile copies. */
+export function covenantPersonRelationships(state: CovenantState, person: CovenantPerson, passengers: readonly CovenantLegacyPassenger[] = []) {
+  const contracts = state.contracts.filter(contract => contract.personIds.includes(person.id))
+  const medical = passengers.find(file => file.id === person.passengerId)?.medical?.trim() || ''
+  const clearMedicalNote = /^(?:none(?: reported)?|n\/?a|not applicable|no(?: known)? medical (?:issues|needs|conditions)(?: reported)?|clear|fit for travel)[.!]?$/i.test(medical)
+  return {
+    crew: person.employment === 'hired',
+    passenger: Boolean(person.passengerId) || contracts.length > 0,
+    patient: person.specialty.trim().toLowerCase() === 'patient' || Boolean(medical && !clearMedicalNote) || contracts.some(contract => !['cancelled', 'declined'].includes(contract.status) && contract.personIds.slice(0, contract.medicalBeds).includes(person.id)),
+    client: state.contracts.some(contract => contract.clientId === person.id),
+    catalog: Boolean(person.catalogId && person.catalogWorldId),
+  }
 }
 
 const FIRST_NAMES = ['Ada', 'Mika', 'Ivo', 'Nia', 'Tomas', 'Rhea', 'Oren', 'Juno', 'Sana', 'Felix', 'Mara', 'Dax', 'Vera', 'Eli', 'Tali', 'Cato']
@@ -329,6 +386,11 @@ export function validateCovenantState(state: CovenantState): string[] {
   const unique = (values: string[], label: string) => { if (new Set(values).size !== values.length) issues.push(`${label} must have unique IDs.`) }
   if (!state || state.version !== 1 || !Array.isArray(state.stops) || !Array.isArray(state.people) || !Array.isArray(state.contracts)) return ['Invalid Covenant state structure.']
   if (state.cruisePlan !== undefined) issues.push(...cruisePlanIssues(state.cruisePlan))
+  if (state.portraitCatalog !== undefined) {
+    const catalog = state.portraitCatalog
+    if (!catalog || typeof catalog.worldId !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(catalog.worldId) || ['unassigned-world', 'hosted-world'].includes(catalog.worldId) || !Array.isArray(catalog.representedIds) || catalog.representedIds.length > COVENANT_LIMITS.people || catalog.representedIds.some(id => typeof id !== 'string' || !/^portrait-[a-z0-9-]{1,50}$/.test(id))) issues.push('The portrait catalog receipt requires a stable world and valid portrait IDs.')
+    else unique(catalog.representedIds, 'Represented catalog portraits')
+  }
   number(state.boardCycle, 0, Number.MAX_SAFE_INTEGER - 1, 'Board cycle', true)
   if (state.stops.length > COVENANT_LIMITS.stops || state.people.length > COVENANT_LIMITS.people || state.contracts.length > COVENANT_LIMITS.contracts) issues.push('Covenant record limit exceeded.')
   unique(state.stops.map(item => item.id), 'Itinerary stops'); unique(state.people.map(item => item.id), 'People'); unique(state.contracts.map(item => item.id), 'Contracts')
@@ -346,6 +408,7 @@ export function validateCovenantState(state: CovenantState): string[] {
   const peopleIds = new Set(state.people.map(person => person.id)), stopIds = new Set(state.stops.map(stop => stop.id)), contractIds = new Set(state.contracts.map(contract => contract.id))
   const crewIds = state.people.flatMap(person => person.crewId ? [person.crewId] : []), passengerIds = state.people.flatMap(person => person.passengerId ? [person.passengerId] : [])
   unique(crewIds, 'Linked crew records'); unique(passengerIds, 'Linked passenger records')
+  unique(state.people.flatMap(person => person.catalogId && person.catalogWorldId ? [`${person.catalogWorldId}:${person.catalogId}`] : []), 'Catalog contacts')
   for (const person of state.people) {
     text(person.id, 200, 'Person ID'); text(person.name, 120, 'Person name'); text(person.specialty, 120, 'Specialty', true); text(person.biography, 4000, 'Biography', true)
     number(person.rate, 0, COVENANT_LIMITS.money, 'Hiring rate')
@@ -353,6 +416,9 @@ export function validateCovenantState(state: CovenantState): string[] {
     if (!Array.isArray(person.qualifications) || person.qualifications.length > 32) issues.push('A profile supports at most 32 qualifications.')
     else person.qualifications.forEach(item => text(item, 120, 'Qualification'))
     for (const value of [person.crewId, person.passengerId, person.portraitId, person.locationStopId]) if (value !== undefined) text(value, 200, 'Profile link')
+    if (person.catalogId !== undefined || person.catalogWorldId !== undefined) {
+      if (typeof person.catalogId !== 'string' || !/^portrait-[a-z0-9-]{1,50}$/.test(person.catalogId) || typeof person.catalogWorldId !== 'string' || !/^[a-zA-Z0-9_-]{8,80}$/.test(person.catalogWorldId) || ['unassigned-world', 'hosted-world'].includes(person.catalogWorldId)) issues.push('Catalog contacts require a stable portrait and world identity.')
+    }
     if (person.suitColor !== undefined && !/^#[a-fA-F0-9]{6}$/.test(person.suitColor)) issues.push('Suit colors must be six-digit hex colors.')
     if (!Array.isArray(person.history) || person.history.length > COVENANT_LIMITS.history) issues.push('Contact history limit exceeded.')
     else {

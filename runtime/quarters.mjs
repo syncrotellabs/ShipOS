@@ -61,6 +61,31 @@ export function validateQuartersState(value) {
   return value
 }
 
+// A single Covenant identity can have both an employment and a patient/passenger
+// file. Never let that distinction create a second berth through an older client
+// or direct API write. Existing legacy conflicts may be retained unchanged while
+// unrelated records are edited; they are never silently repaired or discarded.
+export function validateCovenantBerthChanges(next, previous = {}) {
+  const conflicts = state => {
+    const result = new Set()
+    for (const person of state['shipos-covenant']?.people || []) {
+      if (!person.crewId || !person.passengerId) continue
+      const worlds = new Map()
+      for (const assignment of state['shipos-quarters']?.assignments || []) {
+        const owner = assignment.owner
+        if (!owner || !(owner.kind === 'crew' && owner.id === person.crewId || owner.kind === 'passenger' && owner.id === person.passengerId)) continue
+        const beds = worlds.get(assignment.worldId) || []
+        beds.push([assignment.bed.id, owner.kind, owner.id])
+        worlds.set(assignment.worldId, beds)
+      }
+      for (const [worldId, beds] of worlds) if (beds.length > 1) result.add(JSON.stringify([worldId, person.crewId, person.passengerId, beds.sort((a, b) => a[0].localeCompare(b[0]))]))
+    }
+    return result
+  }
+  const existing = conflicts(previous)
+  for (const key of conflicts(next)) if (!existing.has(key)) throw fail('This Covenant contact has both crew and passenger records but may own only one bed per world. Review their current berth before assigning another.')
+}
+
 export function createBedStore(db) {
   db.exec('CREATE TABLE IF NOT EXISTS bed_scans (worldId TEXT NOT NULL, shipId TEXT NOT NULL, scannedAt INTEGER NOT NULL, scan TEXT NOT NULL, PRIMARY KEY(worldId,shipId))')
   return {

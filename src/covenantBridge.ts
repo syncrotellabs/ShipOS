@@ -1,7 +1,18 @@
 import type { CrewMember, PassengerFile } from './ShipOSPage'
-import type { CovenantBed, CovenantPerson, CovenantState } from './covenant'
-import { validateCovenantState } from './covenant.ts'
+import type { CovenantBed, CovenantContract, CovenantPerson, CovenantState } from './covenant'
+import { covenantPersonRelationships, validateCovenantState, COVENANT_LIMITS } from './covenant.ts'
 import { buildQuartersRows, type BedScan, type QuartersState } from './quarters.ts'
+
+function manuallyRegisteredAfter(person: CovenantPerson, contract: CovenantContract) {
+  const registrationIndex = person.history.findLastIndex(event => event.kind === 'traveler')
+  if (registrationIndex < 0) return false
+  if (person.history[registrationIndex].contractId === contract.id) return true
+  const closedIndex = person.history.findLastIndex(event => event.contractId === contract.id && ['completed', 'cancelled'].includes(event.kind))
+  // Recorded event order is causal, including actions within one millisecond or
+  // on consoles with different clocks. Older imports may only have timestamps.
+  if (closedIndex >= 0) return registrationIndex > closedIndex
+  return person.history[registrationIndex].at >= (contract.closedAt ?? contract.completedAt ?? contract.createdAt)
+}
 
 /** Stable links keep operational records attached to a single Covenant identity. */
 export function bridgeCovenantRecords(state: CovenantState, crew: CrewMember[], passengers: PassengerFile[], previous?: CovenantState) {
@@ -49,7 +60,9 @@ export function bridgeCovenantRecords(state: CovenantState, crew: CrewMember[], 
     const contracts = state.contracts.filter(contract => contract.personIds.includes(person.id) && contract.status !== 'offered' && contract.status !== 'declined')
     const oldContracts = previous?.contracts.filter(contract => contract.personIds.includes(person.id) && contract.status !== 'offered' && contract.status !== 'declined')
     if (existing && !profileChanged && JSON.stringify(oldContracts) === JSON.stringify(contracts)) continue
-    const contract = contracts.find(item => item.status === 'aboard') || contracts.find(item => item.status === 'accepted') || contracts.at(-1)
+    const currentContract = contracts.find(item => item.status === 'aboard') || contracts.find(item => item.status === 'accepted')
+    const historicalContract = contracts.at(-1)
+    const contract = currentContract || (historicalContract && !manuallyRegisteredAfter(person, historicalContract) ? historicalContract : undefined)
     if (!existing && !contract) continue
     const file: PassengerFile = {
       ...(existing || { id: person.passengerId, jobId: 'job-holding', manifestId: `COV-${person.id.slice(-8)}`, origin: '', destination: '', cabin: '', fare: 0, status: 'Prospect', clearance: 'Unverified', risk: 'Unassessed', baggageKg: 0, contact: '', medical: '', notes: '', createdAt: contract?.createdAt || Date.now() }),
@@ -60,7 +73,7 @@ export function bridgeCovenantRecords(state: CovenantState, crew: CrewMember[], 
         fare: 0,
         status: contract.status === 'aboard' ? 'Boarded' : contract.status === 'accepted' ? 'Booked' : contract.status === 'completed' ? 'Delivered' : 'Declined',
         cabin: contract.reservedBeds.find(item => item.personId === person.id)?.bedId || '',
-        medical: existing?.medical || (contract.medicalBeds ? 'Covenant medical-transfer planning record; not in-game treatment.' : ''),
+        medical: existing?.medical || (contract.personIds.slice(0, contract.medicalBeds).includes(person.id) ? 'Covenant medical-transfer planning record; not in-game treatment.' : ''),
       } : {}),
     }
     if (existing && oldPerson) {
@@ -72,6 +85,36 @@ export function bridgeCovenantRecords(state: CovenantState, crew: CrewMember[], 
     else nextPassengers.push(file)
   }
   return { state: { ...state, people }, crew: nextCrew, passengers: nextPassengers }
+}
+
+/** Explicitly enroll an existing identity for passage or care. This creates only
+ * planning records: no booking, berth assignment, employment, money, or NPC action.
+ */
+export function recordCovenantTraveler(state: CovenantState, expectedPerson: CovenantPerson, kind: 'passenger' | 'patient', passengers: PassengerFile[], at = Date.now()) {
+  if (!['passenger', 'patient'].includes(kind)) throw new Error('Choose passenger or patient registration.')
+  const person = state.people.find(item => item.id === expectedPerson.id)
+  if (!person || JSON.stringify(person) !== JSON.stringify(expectedPerson)) throw new Error('This contact changed. Reopen their profile before adding a travel or patient record.')
+  if (!Number.isSafeInteger(at) || at < 0) throw new Error('A valid registration timestamp is required.')
+  const passengerId = person.passengerId || `covenant-passenger-${person.id}`
+  if (passengerId.length > 200) throw new Error('This contact identity is too long to link to a passenger file.')
+  const existing = passengers.find(file => file.id === passengerId)
+  if (!person.passengerId && existing) throw new Error('That passenger identity is already in use. Existing records have not been changed.')
+  const activeBooking = state.contracts.some(contract => ['accepted', 'aboard'].includes(contract.status) && contract.personIds.includes(person.id))
+  const readmission = Boolean(existing && ['Delivered', 'Declined'].includes(existing.status) && !activeBooking)
+  if (person.passengerId && existing && !readmission && (kind === 'passenger' || covenantPersonRelationships(state, person, passengers).patient)) return { state, passengers }
+  if (person.history.length >= COVENANT_LIMITS.history) throw new Error('This contact’s history is full. Existing records have not been changed.')
+  const note = kind === 'patient' ? 'Patient registered in Covenant; care needs and medical berth assignment require captain review. No in-game treatment performed.' : ''
+  const file: PassengerFile = {
+    ...(existing || { id: passengerId, jobId: 'job-holding', manifestId: `COV-${person.id.slice(-8)}`, origin: '', destination: '', cabin: '', fare: 0, status: 'Prospect', clearance: 'Unverified', risk: 'Unassessed', baggageKg: 0, contact: '', medical: '', notes: person.biography, createdAt: at, name: person.name, ...(person.portraitId ? { portraitId: person.portraitId } : {}) }),
+    ...(readmission ? { status: 'Prospect' as const } : {}),
+    ...(kind === 'patient' ? { medical: existing?.medical?.trim() ? `${existing.medical}\n${note}` : note } : {}),
+  }
+  const previousJourney = readmission ? state.contracts.filter(contract => contract.personIds.includes(person.id) && ['completed', 'cancelled'].includes(contract.status)).at(-1) : undefined
+  const event = { id: `traveler:${kind}:${person.id}:${at}`, at, kind: 'traveler', note: `Captain ${readmission ? 're-admitted' : 'registered'} this contact as a ${kind}. Historical voyages retained; no booking, berth, payment, or game action was created.`, ...(previousJourney ? { contractId: previousJourney.id } : {}) }
+  const next: CovenantState = { ...state, people: state.people.map(item => item.id === person.id ? { ...item, passengerId, history: [...item.history, event] } : item) }
+  const issues = validateCovenantState(next)
+  if (issues.length) throw new Error(issues[0])
+  return { state: next, passengers: existing ? passengers.map(item => item.id === passengerId ? file : item) : [...passengers, file] }
 }
 
 /** Saved quarters owners remain reserved, even if their profile has been removed. */

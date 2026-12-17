@@ -3,7 +3,7 @@ import test from 'node:test'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { createCovenantState, reconcilePeople, generateBoard, acceptContract, transitionContract } from '../src/covenant.ts'
+import { createCovenantState, reconcilePeople, generateBoard, acceptContract, transitionContract, covenantPersonRelationships } from '../src/covenant.ts'
 import { bridgeCovenantRecords, covenantBeds, reconcileCrewEdit } from '../src/covenantBridge.ts'
 import { createShipOsServer, validateState } from '../runtime/server.mjs'
 import { publicFlightSnapshot } from '../hosted/public-flight.mjs'
@@ -55,6 +55,32 @@ test('accepted travelers bridge once and delivery preserves profile and ledger-o
   assert.equal(result.passengers[0].status, 'Delivered')
   assert.equal(result.state.contracts.find(item => item.id === offer.id).settledAt, undefined)
   assert.doesNotThrow(() => validateState(JSON.parse(JSON.stringify({ 'shipos-covenant': result.state, 'shipos-passenger-files': result.passengers }))))
+})
+
+test('medical berths mark only allocated patients, not escorts, and preserve existing medical notes', () => {
+  const generated = generateBoard(reconcilePeople(registered(), crew, []), stamp)
+  const offer = generated.contracts.find(item => item.personIds.length === 3)
+  const before = { ...generated, contracts: generated.contracts.map(item => item.id === offer.id ? { ...item, medicalBeds: 1, requiredSpecialty: 'doctor' } : item) }
+  const accepted = acceptContract(before, offer.id, [
+    { id: 'medical-1', designation: 'medical', confirmed: true, functional: true },
+    { id: 'passenger-1', designation: 'passenger', confirmed: true, functional: true },
+    { id: 'passenger-2', designation: 'passenger', confirmed: true, functional: true },
+  ], stamp + 1)
+  const bridged = bridgeCovenantRecords(accepted, crew, [], before)
+  const patient = bridged.state.people.find(person => person.id === offer.personIds[0])
+  const escorts = offer.personIds.slice(1).map(id => bridged.state.people.find(person => person.id === id))
+  assert.equal(covenantPersonRelationships(bridged.state, patient, bridged.passengers).patient, true)
+  for (const escort of escorts) {
+    assert.equal(bridged.passengers.find(file => file.id === escort.passengerId).medical, '')
+    assert.equal(covenantPersonRelationships(bridged.state, escort, bridged.passengers).patient, false)
+  }
+  const notes = 'Existing allergy and medication review; keep this history.'
+  const files = bridged.passengers.map(file => file.id === escorts[0].passengerId ? { ...file, medical: notes } : file)
+  const boarded = transitionContract(bridged.state, offer.id, 'aboard', stamp + 2)
+  const updated = bridgeCovenantRecords(boarded, bridged.crew, files, bridged.state)
+  assert.equal(updated.passengers.find(file => file.id === escorts[0].passengerId).medical, notes)
+  assert.equal(covenantPersonRelationships(updated.state, escorts[0], updated.passengers).patient, true)
+  assert.equal(covenantPersonRelationships(updated.state, escorts[1], updated.passengers).patient, false)
 })
 
 test('capacity is ship/world scoped, freshness bounded, and absent owner records still reserve beds', () => {

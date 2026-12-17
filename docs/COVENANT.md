@@ -7,7 +7,7 @@ Covenant is the captain's private charter-operations desk inside Mission Control
 You can start with **Dispatch → Plan cruise duration** before registering a vessel or choosing stops. Keep the cruise open-ended, set a rough target (for example, 7 days), or choose a flexible range (such as 4–10 days). Nothing here imposes an arrival deadline.
 
 1. Open **Mission Control → Covenant dispatch → Vessel**. Register the ship using its detected grid ID, captain, home port, declared cargo capacity and offered services. Turn on availability when ready to take work.
-2. In **Quarters**, designate real detected beds as Passenger or Medical. Captain/Crew beds and existing owners are protected. A Medical designation does not provide treatment in the game.
+2. In **Covenant → Quarters & care**, organize sections and designate real detected beds as Captain, Crew, Passenger or Medical. Captain/Crew beds and existing owners are protected. A Medical designation does not provide treatment in the game.
 3. In **Itinerary**, add departure, intermediate stops and destination from map contacts, current telemetry position, or exact manual coordinates. Arrange them in travel order. Planet positions are chart references, not verified landing or docking sites.
 4. Refresh the dispatch board explicitly. It creates route-matched simulated requests and a persistent hiring pool. No work is accepted automatically, and refreshing does not erase accepted bookings or contact history.
 5. Review **People** to hire a doctor, pilot or engineer, or author/edit your own contacts. Hiring has a separate confirmation. One-voyage rates and ongoing monthly rates are records, not automatic payroll deductions.
@@ -20,6 +20,12 @@ You can start with **Dispatch → Plan cruise duration** before registering a ve
 Existing crew and passenger records are linked by their immutable IDs, never merged by matching names. A Covenant person can accumulate passenger, client and crew relationships without getting a new identity on every trip. Old crew/passenger operational files remain available for detailed administration and NPC deployment. Canonical profile edits preserve their links and history.
 
 Generated profiles are explicitly marked as such. Portraits, qualifications, biographies and hiring rates are administrative information; they do not create a character or grant AI piloting/healing abilities. AiEnabled deployment still requires the separate local helper review and in-game approval. Covenant sends no spawn, movement, cargo or money commands.
+
+The 84 bundled portraits are now represented by individual, editable NPC contacts in **People & hiring**, using their original catalog labels and specialties as starting points. Local worlds populate the catalog once; existing people and edits are preserved. Portraits already used by saved people do not manufacture extra identities, and a per-world import receipt prevents duplicates after reload, synchronization or portrait edits. A newly granted empty hosted world waits for its first local sync; a hosted-only captain can use **Add portrait contacts** explicitly.
+
+Use **Review hiring** to make a contact crew, **Add as passenger** for a passenger record, or **Record as patient** for a patient-care record. These actions retain the same contact identity and history. A doctor is not automatically a patient; a crew member needing care remains crew. Manual passenger/patient records do not create a charter booking, charge a fare, move anyone aboard or spawn a character.
+
+**Manage berth** opens Covenant's **Quarters & care** for that contact. Add/remove/rename sections, select several beds to move them together, and edit individual bed labels, designations and owners. A contact needs a hired crew or eligible passenger record before receiving a berth. Selecting a contact does not itself assign a bed, and opening a saved berth's person returns to their Covenant profile. Existing bed ownership and movement confirmations are retained.
 
 Contacts and completed/cancelled contracts are retained. Open offers can be replaced by an explicit board refresh. Bookings lock stop locations and order until they have been completed or cancelled; cruise and stopover durations remain editable. Static quarters owners are not overwritten by future voyage reservations; the manifest shows those reservations separately.
 
@@ -38,7 +44,7 @@ Contacts and completed/cancelled contracts are retained. Open offers can be repl
 
 Live bed scans must be from the registered ship and current world and less than 60 seconds old to sell berths. Missing, damaged, undesignated or statically reserved beds cannot silently become capacity. Existing reservations remain visible when telemetry disappears; the captain must review changed ship conditions before departure.
 
-The public flight feed contains no Covenant profiles, bookings, rates, medical needs or manifests. Hosted owner access remains restricted to the verified `echoboard` account. Local and hosted mission ledgers are separate; the existing shared destination channel does not synchronize private charter records between installations.
+The public flight feed contains no Covenant profiles, bookings, rates, medical needs or manifests. Hosted owner access remains restricted to the verified `echoboard` administrator account. With **Private mission synchronization** enabled for the same game world on both hosts, vessel registration, cruise timing, itinerary, profiles, bookings, quarters, finances and other mission records synchronize in both directions. Device credentials, AI configuration and browser-local display preferences are not copied. See [mission synchronization](MISSION_SYNC.md) for setup and conflict recovery.
 
 ## Current boundaries
 

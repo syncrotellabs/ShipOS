@@ -1,10 +1,14 @@
-# Mission control · beta.11
+# Mission control · beta.17
+
+## Covenant contacts
+
+**Covenant → People & hiring** is the main registry for this world's NPC contacts. It includes the 84 bundled portrait identities plus preserved authored, crew and passenger profiles. Edit names, specialties, portraits and biographies; explicitly hire crew or add passenger/patient records without creating a separate identity. These are ShipOS character records, not proof that a physical NPC has been spawned. See [Covenant operations](COVENANT.md).
 
 ## Quarters and bed assignments
 
-Open **Mission control → Quarters** to group detected beds into sections, add or rename sections, change their order, and remove sections without deleting bed labels or owners. Designate berths as Captain, Crew, Passenger or Medical independently of their owners. Assign hired crew or current passengers to individual berths. A person can own one bed per world; moving an existing owner asks for confirmation.
+Open **Mission control → Covenant → Quarters & care**, or **Manage berth** from a contact, to group detected beds into sections, add or rename sections, change their order, and remove sections without deleting bed labels or owners. Designate berths as Captain, Crew, Passenger or Medical independently of their owners. Assign hired crew or current passengers/patients to individual berths. A person can own one bed per world; moving an existing owner asks for confirmation.
 
-Detection requires mod **2026.12.17.5** and a controlled ship cockpit. Assignments are ShipOS records, not physical occupancy or NPC orders. Last-known scans and missing-bed annotations are retained. Local and hosted mission records remain separate. See [Quarters setup and limits](QUARTERS.md).
+Detection requires mod **2026.12.17.5** and a controlled ship cockpit. Assignments are ShipOS records, not physical occupancy or NPC orders. Last-known scans and missing-bed annotations are retained. The optional [private mission sync](MISSION_SYNC.md) copies the world's contacts and assignments both ways; only the echoboard administrator can view or edit them on the hosted app. See [Quarters setup and limits](QUARTERS.md).
 
 ## What can I do next—and why?
 
@@ -12,8 +16,8 @@ Mission control suggests next steps from fresh telemetry, known destinations, op
 
 ## Hire a contact and deploy an AiEnabled helper
 
-1. Open **Mission control → Contacts & crew → New contact**. Set name, job, portrait, wage, qualifications, and NPC parameters.
-2. **Hire contact** adds them to your roster. It does not yet create an NPC or deduct game credits.
+1. Open **Mission control → Covenant → People & hiring**. Open a catalog contact or create a new one. Set name, specialty, portrait, rate, qualifications, and NPC parameters.
+2. **Review hiring → Confirm hire** adds that same contact to your roster. It does not yet create an NPC or deduct game credits. **Detailed crew file** opens the personnel record; physical NPC deployment remains a separate review in Crew deployment. **Passenger & care file** opens a linked traveler record. Previously delivered or declined travelers can explicitly register again using the same file without losing their trip history.
 3. On the local ShipOS host, choose **Review NPC deployment**. Check the saved name, behavior, model, suit color and optional berth, then select **Request NPC · approve in game**. The game must report AiEnabled readiness. This requires the updated helper, gaming-PC collector (if separate), and local mod **2026.12.17.5**. See [deployment architecture and limits](NPC_DEPLOYMENT.md).
 4. Stand on foot in a safe clear area on stationary ground or a stationary deck. Type `/shipos crew approve` within two minutes, or `/shipos crew cancel` to decline. A game callback confirms the actual NPC creation.
 5. Use AiEnabled's interaction menu to issue orders. `CREW` companions also receive an initial follow request; repair/combat/scavenger helpers use their respective roles.

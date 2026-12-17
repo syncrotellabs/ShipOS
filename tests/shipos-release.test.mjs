@@ -45,5 +45,6 @@ test('both installer builders include the full runtime import graph and Covenant
     assert.ok(runtimeList, file)
     for (const dependency of required) assert.ok(runtimeList.includes(`'${dependency}'`), `${file} omits ${dependency}`)
     assert.ok(source.includes('COVENANT.md'), `${file} omits the Covenant guide`)
+    assert.ok(source.includes('MISSION_SYNC.md'), `${file} omits the mission synchronization guide`)
   }
 })

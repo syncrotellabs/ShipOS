@@ -1,6 +1,6 @@
 import http from 'node:http'
 import { createNavigationStore } from '../runtime/navigation.mjs'
-import { createBedStore, validateQuartersState } from '../runtime/quarters.mjs'
+import { createBedStore, validateQuartersState, validateCovenantBerthChanges } from '../runtime/quarters.mjs'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
@@ -9,6 +9,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validStateField } from '../runtime/validate.mjs'
 import { validateCovenantState } from '../runtime/covenant-domain.mjs'
+import { missionRecords, applyMissionRecords } from '../runtime/mission-sync.mjs'
 import { validatePacket } from '../runtime/server.mjs'
 import { publicFlightSnapshot, publicFlightAsset } from './public-flight.mjs'
 
@@ -97,23 +98,46 @@ export async function createHostedShipOsServer(options = {}) {
     CREATE TABLE IF NOT EXISTS usedAssertions(jti TEXT PRIMARY KEY, expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS relayDevices(id TEXT PRIMARY KEY, tokenHash TEXT UNIQUE NOT NULL, label TEXT NOT NULL, createdBy TEXT NOT NULL, createdAt TEXT NOT NULL, lastSeenAt TEXT);
     CREATE TABLE IF NOT EXISTS relayPackets(id INTEGER PRIMARY KEY, relayId TEXT NOT NULL, worldId TEXT NOT NULL, stamp TEXT NOT NULL, receivedAt TEXT NOT NULL, packet TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS missionSyncWorlds(worldId TEXT PRIMARY KEY, enabledAt TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS missionBackups(id INTEGER PRIMARY KEY, worldId TEXT NOT NULL, name TEXT NOT NULL, state TEXT NOT NULL, revision INTEGER NOT NULL, updatedAt TEXT NOT NULL, createdAt TEXT NOT NULL, reason TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS mission_backups_world ON missionBackups(worldId,id);
     CREATE INDEX IF NOT EXISTS relay_packets_world ON relayPackets(worldId,id);
     INSERT OR IGNORE INTO worlds(id,name,state,revision,updatedAt) VALUES ('hosted-world','ShipOS Hosted World','{}',0,datetime('now'));
   `)
   if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'wpSessionHash')) db.exec("ALTER TABLE sessions ADD COLUMN wpSessionHash TEXT NOT NULL DEFAULT ''")
   if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'wpCredentialHash')) db.exec("ALTER TABLE sessions ADD COLUMN wpCredentialHash TEXT NOT NULL DEFAULT ''")
+  // Telemetry keys issued before this feature remain telemetry-only until the owner opts in.
+  if (!db.prepare('PRAGMA table_info(relayDevices)').all().some(column => column.name === 'missionWorldId')) db.exec('ALTER TABLE relayDevices ADD COLUMN missionWorldId TEXT DEFAULT NULL')
   const navigation = createNavigationStore(db, 'hosted')
   const beds = createBedStore(db)
-  const worldState = () => { const row = db.prepare("SELECT * FROM worlds WHERE id='hosted-world'").get(); return { worldId: row.id, name: row.name, state: JSON.parse(row.state), revision: row.revision, updatedAt: row.updatedAt } }
-  const updateState = body => {
-    if (body.worldId !== 'hosted-world') throw fail(409, 'Reload the hosted ShipOS world before editing.')
+  const activeMissionWorld = () => {
+    const observed = latestTelemetryRow()
+    return observed && db.prepare('SELECT worldId FROM missionSyncWorlds WHERE worldId=?').get(observed.worldId) ? observed.worldId : 'hosted-world'
+  }
+  const worldState = (worldId = activeMissionWorld()) => {
+    const row = db.prepare('SELECT * FROM worlds WHERE id=?').get(worldId)
+    if (!row) throw fail(409, 'This mission world has not been authorized for synchronization.')
+    return { worldId: row.id, name: row.name, state: JSON.parse(row.state), revision: row.revision, updatedAt: row.updatedAt }
+  }
+  const backupMissionState = (current, reason) => {
+    db.prepare('INSERT INTO missionBackups(worldId,name,state,revision,updatedAt,createdAt,reason) VALUES (?,?,?,?,?,?,?)').run(current.worldId, current.name, JSON.stringify(current.state), current.revision, current.updatedAt, new Date().toISOString(), reason)
+    db.prepare('DELETE FROM missionBackups WHERE worldId=? AND id NOT IN (SELECT id FROM missionBackups WHERE worldId=? ORDER BY id DESC LIMIT 30)').run(current.worldId, current.worldId)
+  }
+  const updateState = (body, { worldId = activeMissionWorld(), backupReason = null } = {}) => {
+    if (body.worldId !== worldId) throw fail(409, 'The mission world changed. Reload before editing.')
     validateState(body.state)
-    const current = worldState()
-    if (!Number.isInteger(body.expectedRevision) || body.expectedRevision !== current.revision) throw fail(409, 'Another administrator changed ShipOS. Reload before editing again.')
-    const updatedAt = new Date().toISOString()
-    const result = db.prepare("UPDATE worlds SET state=?,revision=revision+1,updatedAt=? WHERE id='hosted-world' AND revision=?").run(JSON.stringify(body.state), updatedAt, current.revision)
-    if (!result.changes) throw fail(409, 'ShipOS changed while this request was saving.')
-    return worldState()
+    db.exec('BEGIN IMMEDIATE')
+    try {
+      const current = worldState(worldId)
+      if (!Number.isSafeInteger(body.expectedRevision) || body.expectedRevision !== current.revision) throw fail(409, 'Another console changed ShipOS. Reload before editing again.')
+      validateCovenantBerthChanges(body.state, current.state)
+      if (backupReason) backupMissionState(current, backupReason)
+      const updatedAt = new Date().toISOString()
+      const result = db.prepare('UPDATE worlds SET state=?,revision=revision+1,updatedAt=? WHERE id=? AND revision=?').run(JSON.stringify(body.state), updatedAt, worldId, current.revision)
+      if (!result.changes) throw fail(409, 'ShipOS changed while this request was saving.')
+      db.exec('COMMIT')
+      return worldState(worldId)
+    } catch (error) { db.exec('ROLLBACK'); throw error }
   }
   const authenticate = async req => {
     const raw = cookieValue(req, 'shipos_hosted')
@@ -145,7 +169,7 @@ export async function createHostedShipOsServer(options = {}) {
   const authenticateRelay = req => {
     const match = /^Bearer (shipos_relay_[A-Za-z0-9_-]{43})$/.exec(String(req.headers.authorization || ''))
     if (!match) return null
-    return db.prepare('SELECT id,label,lastSeenAt FROM relayDevices WHERE tokenHash=?').get(digest(match[1])) || null
+    return db.prepare('SELECT id,label,lastSeenAt,missionWorldId FROM relayDevices WHERE tokenHash=?').get(digest(match[1])) || null
   }
   const receiveTelemetry = async (req, relay) => {
     if (req.headers['x-shipos-relay'] !== 'telemetry-v1') throw fail(403, 'Missing telemetry relay protection.')
@@ -235,6 +259,23 @@ export async function createHostedShipOsServer(options = {}) {
         if (!observed || body.worldId !== observed.worldId) throw fail(403, 'Navigation is limited to the world currently broadcast by this relay.')
         return json(res, 200, Object.hasOwn(body, 'plan') ? navigation.write(body) : navigation.read(body.worldId))
       }
+      if (route === '/api/relay/state' && req.method === 'POST') {
+        if (!authenticateRelay(req)) throw fail(401, 'A valid ShipOS relay key is required.')
+        if (req.headers['x-shipos-relay'] !== 'mission-state-v1') throw fail(403, 'Missing mission synchronization protection.')
+        const body = await bodyJson(req)
+        // A body may arrive slowly. A revoke while it was streaming takes
+        // effect before either private reads or writes, not on the next call.
+        const relay = authenticateRelay(req)
+        if (!relay) throw fail(401, 'This ShipOS relay key was revoked while receiving the request.')
+        const observed = db.prepare('SELECT worldId FROM relayPackets WHERE relayId=? ORDER BY id DESC LIMIT 1').get(relay.id)
+        if (!relay.missionWorldId || body.worldId !== relay.missionWorldId || body.worldId !== observed?.worldId) throw fail(403, 'Private mission access must be granted by the echoboard owner for this relay and its currently broadcast world.')
+        let current = worldState(body.worldId)
+        if (Object.hasOwn(body, 'state')) {
+          if (!isObject(body.state) || Object.keys(missionRecords(body.state)).length !== Object.keys(body.state).length) throw fail(400, 'Only synchronizable mission records may be sent through this relay.')
+          current = updateState({ ...body, state: applyMissionRecords(current.state, body.state) }, { worldId: body.worldId, backupReason: `relay:${relay.id}` })
+        } else if (Object.hasOwn(body, 'expectedRevision')) throw fail(400, 'A mission write must include state.')
+        return json(res, 200, { ...current, state: missionRecords(current.state) })
+      }
       const publicAsset = publicFlightAsset(route)
       const user = publicAsset ? null : await authenticate(req)
       if (route.startsWith('/api/')) {
@@ -245,7 +286,7 @@ export async function createHostedShipOsServer(options = {}) {
         if (write && req.headers['x-shipos-client'] !== 'local-beta') throw fail(403, 'Missing request protection.')
         if (write && user.role !== 'admin') throw fail(403, 'ShipOS is read-only for this WordPress account.')
         if (route.startsWith('/api/admin/') && user.role !== 'admin') throw fail(403, 'WordPress administrator access is required.')
-        if (route === '/api/session' && req.method === 'GET') return json(res, 200, { role: user.role, displayName: user.displayName, worldId: 'hosted-world', beta: '0.2' })
+        if (route === '/api/session' && req.method === 'GET') return json(res, 200, { role: user.role, displayName: user.displayName, worldId: user.role === 'admin' ? activeMissionWorld() : 'hosted-world', beta: '0.2' })
         if (route === '/api/state' && req.method === 'GET') return json(res, 200, worldState())
         if (route === '/api/quarters/beds' && req.method === 'GET') {
           const worldId = url.searchParams.get('worldId')
@@ -262,7 +303,8 @@ export async function createHostedShipOsServer(options = {}) {
         if (route === '/api/status' && req.method === 'GET') {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
-          return json(res, 200, { version: '0.2.0-beta.16', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          const missionWorldId = activeMissionWorld()
+          return json(res, 200, { version: '0.2.0-beta.17', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()
@@ -277,20 +319,58 @@ export async function createHostedShipOsServer(options = {}) {
         if (route === '/api/ai/models' && req.method === 'GET') return json(res, 200, [])
         if (route === '/api/ai/brief' && req.method === 'POST') throw fail(503, 'Hosted AI is not enabled.')
         if (route === '/api/admin/backup' && req.method === 'GET') return json(res, 200, { format: 'shipos-hosted-backup-v1', ...worldState() }, { 'Content-Disposition': 'attachment; filename="ShipOS-hosted-backup.json"' })
-        if (route === '/api/admin/restore' && req.method === 'POST') { const body = await bodyJson(req); if (body.backup?.format !== 'shipos-hosted-backup-v1') throw fail(400, 'Not a ShipOS hosted backup.'); return json(res, 200, updateState({ worldId: body.worldId, expectedRevision: body.expectedRevision, state: body.backup.state })) }
-        if (route === '/api/admin/relay-devices' && req.method === 'GET') return json(res, 200, db.prepare('SELECT id,label,createdAt,lastSeenAt FROM relayDevices ORDER BY createdAt DESC').all())
+        if (route === '/api/admin/mission-sync/legacy-backup' && req.method === 'GET') return json(res, 200, { format: 'shipos-hosted-backup-v1', ...worldState('hosted-world') }, { 'Content-Disposition': 'attachment; filename="ShipOS-legacy-hosted-backup.json"' })
+        if (route === '/api/admin/restore' && req.method === 'POST') {
+          const body = await bodyJson(req)
+          if (body.backup?.format !== 'shipos-hosted-backup-v1') throw fail(400, 'Not a ShipOS hosted backup.')
+          if (body.backup.worldId !== body.worldId) throw fail(409, 'This backup belongs to a different mission world; it cannot replace this world.')
+          return json(res, 200, updateState({ worldId: body.worldId, expectedRevision: body.expectedRevision, state: body.backup.state }, { backupReason: 'owner-restore' }))
+        }
+        if (route === '/api/admin/relay-devices' && req.method === 'GET') {
+          const devices = db.prepare('SELECT id,label,createdAt,lastSeenAt,missionWorldId FROM relayDevices ORDER BY createdAt DESC').all().map(device => {
+            const observed = db.prepare('SELECT worldId,packet FROM relayPackets WHERE relayId=? ORDER BY id DESC LIMIT 1').get(device.id)
+            return { ...device, observedWorldId: observed?.worldId || null, observedWorldName: observed ? JSON.parse(observed.packet).worldName || observed.worldId : null }
+          })
+          return json(res, 200, devices)
+        }
         if (route === '/api/admin/relay-devices' && req.method === 'POST') {
           const body = await bodyJson(req)
+          // Grant/revoke requests can also have slow bodies; verify ownership
+          // again before changing a device's access to private world records.
+          const currentOwner = await authenticate(req)
+          if (!currentOwner) throw fail(401, 'A current WordPress owner session is required.')
+          if (currentOwner.role !== 'admin') throw fail(403, 'Only the echoboard owner can manage relay access.')
           if (body.revoke) {
             db.prepare('DELETE FROM relayDevices WHERE id=?').run(String(body.id || ''))
             return json(res, 200, { ok: true })
+          }
+          if (Object.hasOwn(body, 'missionSync')) {
+            if (typeof body.missionSync !== 'boolean') throw fail(400, 'missionSync must be true or false.')
+            const device = db.prepare('SELECT id,missionWorldId FROM relayDevices WHERE id=?').get(String(body.id || ''))
+            if (!device) throw fail(404, 'This relay device no longer exists.')
+            if (!body.missionSync) {
+              db.prepare('UPDATE relayDevices SET missionWorldId=NULL WHERE id=?').run(device.id)
+              return json(res, 200, { id: device.id, missionWorldId: null })
+            }
+            const observed = db.prepare('SELECT worldId,packet FROM relayPackets WHERE relayId=? ORDER BY id DESC LIMIT 1').get(device.id)
+            if (!observed || !/^[a-zA-Z0-9_-]{8,80}$/.test(String(body.worldId || '')) || ['unassigned-world', 'hosted-world'].includes(body.worldId) || body.worldId !== observed.worldId) throw fail(409, 'Wait for this relay to broadcast the selected stable game world before granting private mission access.')
+            if (device.missionWorldId && device.missionWorldId !== body.worldId) throw fail(409, 'Revoke this relay’s current mission grant before authorizing a different world.')
+            const now = new Date().toISOString()
+            db.exec('BEGIN IMMEDIATE')
+            try {
+              db.prepare("INSERT OR IGNORE INTO worlds(id,name,state,revision,updatedAt) VALUES (?,?,'{}',0,?)").run(observed.worldId, JSON.parse(observed.packet).worldName || observed.worldId, now)
+              db.prepare('INSERT OR IGNORE INTO missionSyncWorlds(worldId,enabledAt) VALUES (?,?)').run(observed.worldId, now)
+              db.prepare('UPDATE relayDevices SET missionWorldId=? WHERE id=?').run(observed.worldId, device.id)
+              db.exec('COMMIT')
+            } catch (error) { db.exec('ROLLBACK'); throw error }
+            return json(res, 200, { id: device.id, missionWorldId: observed.worldId })
           }
           const label = String(body.label || '').trim()
           if (!label || label.length > 80) throw fail(400, 'Give this gaming PC a label of 1 to 80 characters.')
           const raw = `shipos_relay_${token()}`
           const id = `relay-${token().slice(0, 16)}`
           const createdAt = new Date().toISOString()
-          db.prepare('INSERT INTO relayDevices(id,tokenHash,label,createdBy,createdAt,lastSeenAt) VALUES (?,?,?,?,?,NULL)').run(id, digest(raw), label, user.id, createdAt)
+          db.prepare('INSERT INTO relayDevices(id,tokenHash,label,createdBy,createdAt,lastSeenAt) VALUES (?,?,?,?,?,NULL)').run(id, digest(raw), label, currentOwner.id, createdAt)
           return json(res, 201, { id, label, createdAt, token: raw })
         }
         throw fail(404, 'No such hosted API.')

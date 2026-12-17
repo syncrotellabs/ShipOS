@@ -1,6 +1,6 @@
 # Privacy
 
-ShipOS 0.2.0-beta.5 is local-first software. It has no advertising SDK, analytics service, subscription check, cloud AI, or automatic update service. The optional Echoboard telemetry relay is disabled until the player supplies a relay key and explicitly enables it.
+ShipOS is local-first software. It has no advertising SDK, analytics service, subscription check, cloud AI, or automatic update service. The optional Echoboard telemetry relay is disabled until the player supplies a relay key and explicitly enables it. Private mission replication requires a separate world-bound hosted grant and local opt-in.
 
 ## Data stored locally
 
@@ -14,7 +14,7 @@ In the installer's gaming-PC collector mode, the private-LAN URL and a Windows-c
 
 Sharing is off by default. If the player enables it, ShipOS serves the selected private network address over unencrypted HTTP. Paired devices can view telemetry and read/write the shared mission workspace. Administrative settings remain restricted to the gaming PC. Pair only devices and people you trust, and revoke devices you no longer use.
 
-If Space Engineers runs on a second computer, the player can separately create a revocable gaming-PC bridge key. The collector on that computer sends live telemetry and addressed ShipOS chat text to the selected private ShipOS address and receives bounded chat replies or locally authorized NPC/credit requests. Each game action requires in-game approval. Result receipts include request/world/session identifiers and an NPC entity ID or before/after bank balances; they are stored locally to prevent duplicate actions and are not uploaded to the hosted relay. ShipOS stores the key's SHA-256 hash; the raw key is displayed once and remains visible to the user who runs the copied command. This LAN bridge does not send data to syncrotellabs.
+If Space Engineers runs on a second computer, the player can separately create a revocable gaming-PC bridge key. The collector on that computer sends live telemetry and addressed ShipOS chat text to the selected private ShipOS address and receives bounded chat replies or locally authorized NPC/credit requests. Each game action requires in-game approval. Result receipts include request/world/session identifiers and an NPC entity ID or before/after bank balances; the action queue and duplicate-prevention database remain local. Historical receipt details attached to mission ledger entries can be copied only through separately opted-in private mission synchronization. ShipOS stores the key's SHA-256 hash; the raw key is displayed once and remains visible to the user who runs the copied command. This LAN bridge itself does not send data to syncrotellabs.
 
 ## Optional AI
 
@@ -28,4 +28,10 @@ The owner has enabled an anonymous public flight display. Its separately filtere
 
 From beta.9, the same enabled relay also synchronizes the active flight-path destination (name, identifier, type and XYZ coordinates) and planned cruise speed in both directions. The hosted service persistently stores one current plan per world, separate from mission records. The hosted `echoboard` owner and authorized local editors can change it; public viewers see only the current display projection. The collector carries a bounded display envelope to tagged in-game LCDs. No Ollama prompts, mission notes, crew actions or credit approvals travel through this navigation channel. The local cache retains the last known plan for a disconnected display; failed offline edits are not queued.
 
-Outside this opt-in relay, ShipOS does not transmit gameplay, Storytelling records, device identifiers, crash reports, or usage analytics to syncrotellabs. If a player voluntarily emails a support report, they should review and redact it before sending. Relay keys, pairing links, story backups, and diagnostic logs should not be posted publicly.
+## Optional private mission replication
+
+From beta.17, the owner can separately authorize a relay key to read/write mission records for its observed game world and enable **Private mission synchronization** locally. It copies vessel registration, cruise plans, profiles, passengers, bookings, quarters, finances, logs, notes, portraits, shared contact presentation and other allowlisted mission records over HTTPS in both directions. These may contain sensitive user-authored information and recorded credit-history receipts. Server credentials, device grants, AI host/model settings and browser-local preferences are excluded; game approvals and commands are not replayed. See [mission synchronization](docs/MISSION_SYNC.md).
+
+Mission records are visible in the hosted app only to the verified `echoboard` administrator, and through the replication endpoint only to explicitly authorized, world-bound relay keys. Public flight data does not expand when private sync is enabled. Both sides retain recovery snapshots, and the old hosted-only ledger remains separately preserved. Pausing sync, disabling uploads or revoking a key does not erase hosted records or backups. A private-sync key has more authority than a default telemetry key; revoke its private grant when it is no longer needed.
+
+Outside these opt-in relay channels, ShipOS does not transmit gameplay, Mission Control records, device identifiers, crash reports, or usage analytics to syncrotellabs. If a player voluntarily emails a support report, they should review and redact it before sending. Relay keys, pairing links, story backups, and diagnostic logs should not be posted publicly.

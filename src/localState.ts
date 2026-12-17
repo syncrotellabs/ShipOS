@@ -9,6 +9,7 @@ const cache = new Map<string, string>()
 const pending = new Map<string, unknown>()
 let busy = false
 let conflict = false
+let lastSyncError: Error | null = null
 let serial = 0
 let timer: number | undefined
 let sessionRole: LocalSession['role'] = 'viewer'
@@ -52,7 +53,7 @@ export function initializeLocalState(nextSession: LocalSession, state: WorldStat
   hostedSession = hosted
   sessionRole = nextSession.role
   saved = state; prefix = `shipos-beta-v2:${state.worldId}:`
-  cache.clear(); pending.clear(); conflict = false
+  cache.clear(); pending.clear(); conflict = false; lastSyncError = null
   for (const key of localKeys) {
     // Never replay old telemetry as a live reading after a restart or world change.
     if (['shipos-last-telemetry-packet', 'shipos-current-position', 'shipos-telemetry-history', 'shipos-bridge-config'].includes(key)) continue
@@ -81,6 +82,7 @@ export function downloadRecovery() {
 export async function synchronize() {
   if (!saved || busy || conflict) return
   busy = true
+  lastSyncError = null
   try {
     if (pending.size) {
       const changes = new Map(pending)
@@ -111,12 +113,41 @@ export async function synchronize() {
       notify(`Saved on this host · revision ${saved.revision}`)
     }
   } catch (error) {
+    lastSyncError = error instanceof Error ? error : new Error(String(error))
     const status = (error as { status?: number }).status
     if (status === 409 || status === 401 || status === 403) {
       conflict = true; preserveDraft()
       notify(`${(error as Error).message} Download your draft before reloading.`)
     } else notify(`Not saved yet — ${(error as Error).message} Retrying; keep this page open.`)
   } finally { busy = false }
+}
+
+/** Destructive sync decisions must not proceed while a browser draft is still unsaved. */
+export async function flushPendingState(timeoutMs = 10_000): Promise<void> {
+  if (!saved) throw new Error('Mission records are not initialized. Open this world before changing synchronization.')
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0 || timeoutMs > 30_000) throw new Error('Use a flush timeout between 1 and 30000 milliseconds.')
+  const deadline = Date.now() + timeoutMs
+  const fail = (message: string): never => {
+    if (pending.size) preserveDraft()
+    throw new Error(`${message} Download your unsaved draft before reloading or resolving a version conflict.`)
+  }
+  while (true) {
+    if (conflict) fail('Browser mission editing is paused by a save conflict.')
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) fail('Timed out waiting for the browser mission draft to save.')
+    if (busy) { await new Promise<void>(resolve => window.setTimeout(resolve, Math.min(50, remaining))); continue }
+    if (!pending.size) return
+    let deadlineTimer: number | undefined
+    try {
+      await Promise.race([
+        synchronize(),
+        new Promise<never>((_, reject) => { deadlineTimer = window.setTimeout(() => reject(new Error('Timed out waiting for the browser mission draft to save.')), remaining) }),
+      ])
+    } catch (error) { fail(error instanceof Error ? error.message : 'The browser mission draft could not be saved.') }
+    finally { window.clearTimeout(deadlineTimer) }
+    if (lastSyncError) fail(`The browser mission draft could not be saved: ${(lastSyncError as Error).message}`)
+    // Edits made during a successful save remain pending and need another bounded pass.
+  }
 }
 
 window.addEventListener('beforeunload', event => {

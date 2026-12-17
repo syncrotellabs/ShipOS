@@ -1,6 +1,6 @@
 # Quarters and bed assignments
 
-Open **Mission control → Quarters**. This page connects observed Space Engineers beds to existing crew and passenger records. It does not create game blocks, teleport people, change game ownership, or instruct an NPC to sleep.
+Open **Mission control → Covenant → Quarters & care**. The top-level quarters shortcut opens this same Covenant workspace. It connects observed Space Engineers beds to the contact registry's crew, passenger and patient records. It does not create game blocks, teleport people, change game ownership, or instruct an NPC to sleep.
 
 ## First scan
 
@@ -29,6 +29,6 @@ Scans are capped at 512 beds, 128 mechanically attached grids, and 100,000 block
 
 Bed observations are stored separately from editable mission records. Polling cannot overwrite sections or assignments, and old scans cannot replace newer ones. All stored records include the game-world identity. Existing save revision checks protect simultaneous edits.
 
-Browsers connected to the same ShipOS host share its assignments. **Hosted Echoboard mission records and local mission records remain separate**: the telemetry relay carries detected beds, not personnel files or berth assignments. Hosted administrators can organize their hosted records; viewers can browse but cannot edit. This feature does not broaden the relay's permissions or add a game-control channel.
+Browsers connected to the same ShipOS host share its assignments. The telemetry channel carries detected beds, not personnel files or berth assignments. With the separate [private mission synchronization](MISSION_SYNC.md) capability and local opt-in, the same world's sections and assignments are copied both ways together with linked crew/passenger and charter records. Without that opt-in, local and hosted ledgers remain separate. Only the verified `echoboard` administrator can view or edit hosted quarters; public flight visitors cannot see them. Synchronization adds no game-control channel.
 
 Automated C# scanner tests use API doubles. Actual game compilation and confirmation of the detected beds on the Windows machine remain acceptance checks after installing the mod.

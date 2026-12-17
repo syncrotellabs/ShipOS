@@ -1,3 +1,13 @@
+# ShipOS 0.2.0-beta.17 shared Covenant contacts and quarters
+
+- Added explicit, world-bound, two-way synchronization for vessel registration, cruise plans, itinerary, people, bookings, quarters, finances and the remaining allowlisted mission records. Hosted Mission Control follows the actual game-world ledger after authorization; old hosted-only records remain available as a separate backup.
+- Existing relay keys stay telemetry/navigation-only until the echoboard owner grants private access. Enable synchronization separately on the local host. Credentials, AI settings and browser-local preferences stay on their computers.
+- Revision checks, a durable retry journal, three-way record merging and explicit conflict review protect concurrent/offline edits. Linked charter, personnel, berth and financial records are treated atomically; recovery snapshots precede replacement.
+- Added Configuration status, enable/pause, grant/revoke and backup/conflict controls. Only the verified echoboard administrator can view or edit hosted Mission Control; the anonymous read-only flight view is unchanged.
+- The 84 bundled portraits now become individual editable Covenant contacts, with stable per-world identities and import receipts to preserve existing profiles and prevent duplicate initialization. Crew, passengers, patients and other contacts share the same registry.
+- Moved bed sections, multi-bed selection, designations and owner assignment into **Covenant → Quarters & care**. Profiles link to berth management and assigned beds link back to the same contact. Explicit passenger/patient registration does not create a fare, booking, payment or in-game character.
+- No telemetry-mod or Windows collector update is required when the ShipOS host runs on the other computer. The updated Windows installer includes the new host synchronization modules. No game actions are sent by synchronization.
+
 # ShipOS 0.2.0-beta.16 flexible cruise timing
 
 - Plan an open-ended cruise, rough target, or flexible duration range before choosing stops or registering a ship. Use hours or days, including fractional values.

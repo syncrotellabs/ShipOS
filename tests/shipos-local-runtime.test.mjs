@@ -261,7 +261,9 @@ test('authenticated bridge help can return while the web AI terminal is busy', a
     await aiStarted
     const submitted = await exchange({ telemetry: { ...packet(worldId), sessionId }, chatRequest: { version: '1', world: worldId, session: sessionId, request: `shipos-chat-${sessionId}-1`, stamp: new Date().toISOString(), player: Buffer.from('Engineer').toString('base64'), message: Buffer.from('help').toString('base64') } })
     assert.equal(submitted.status, 200)
-    assert.equal(await app.processBridgeGameChat(), true)
+    // The normal background poll may already have handled this request while
+    // the HTTP response was in flight. Assert the reply, not which poll won.
+    await app.processBridgeGameChat()
     const { reply } = await (await exchange({})).json()
     assert.equal(Buffer.from(reply.message, 'base64').toString('utf8'), gameCommandHelp.join(' '))
   } finally {

@@ -1,6 +1,6 @@
 # Hosted ShipOS deployment
 
-The hosted build is separate from the Windows/local Space Engineers companion. It displays the server's shared ShipOS records, receives opt-in telemetry over HTTPS, and synchronizes the active display-only navigation plan with authorized hosts for the same game world.
+The hosted build is separate from the Windows/local Space Engineers companion. It displays the server's shared ShipOS records, receives opt-in telemetry over HTTPS, and synchronizes the active display-only navigation plan with authorized hosts for the same game world. An additional explicit, world-bound grant enables two-way private mission synchronization; see [setup and recovery](MISSION_SYNC.md).
 
 ## Access model
 
@@ -10,7 +10,8 @@ The hosted build is separate from the Windows/local Space Engineers companion. I
 - `GET /api/public/flight` is a separate allowlisted data projection, not the raw telemetry packet or mission state. It omits private notes, people, beds, balances, AI messages, world/session identities, block details and connection data. Public requests cannot select other worlds, read history or write navigation.
 - ShipOS never receives or stores a WordPress password. WordPress issues a signed, single-use, 60-second assertion; ShipOS stores only its own hashed session token and the WordPress user ID, display name, and role.
 - The `echoboard` owner can create and revoke relay keys. A key is displayed once, stored as a SHA-256 hash on the server, and authorizes `POST /api/relay/telemetry` plus `POST /api/relay/navigation` for the key's last broadcast world. Navigation accepts only a destination snapshot, cruise speed and expected revision; it cannot read mission records, edit stories, send AI chat or control the game. See [navigation](NAVIGATION.md).
-- Only `echoboard` can read full telemetry, manage relay keys, access downloads or read/edit hosted Mission Control. Local PC access and pairing are unchanged.
+- The owner can separately grant a relay key private mission read/write access for its observed stable game world. `POST /api/relay/state` requires that capability, matching world, dedicated protocol header and revision checks. Old keys do not acquire it automatically. Device credentials/settings are excluded, and no game-control capability is added.
+- Only `echoboard` can read full telemetry, manage relay keys, access downloads or open hosted Mission Control. Explicitly granted relay credentials can replicate the allowlisted private mission records without a browser session. Local PC access and pairing are unchanged.
 
 ## Build and install
 
@@ -43,7 +44,7 @@ Run `pnpm installer` with the .NET SDK and curl available to build the offline W
 
 Once connected, leave the local helper or gaming-PC collector running. The public website refreshes flight data every two seconds and immediately refreshes on window focus or network restoration. If the game pauses or closes, the website keeps the final map position and changes to **Last known**; fresh packets automatically resume the live display. The local helper retains the latest unsent packet and retries interrupted uploads without waiting for another game packet.
 
-The relay is off by default. Uploaded packets may contain world/ship names, coordinates, systems status, nearby contacts, and saved GPS names and coordinates. Storytelling records and Ollama prompts are not uploaded. Disable locally to erase the raw local key; revoke the device on the hosted page to reject future uploads. Hosted telemetry retention is bounded to 1,000 packets and 32 MB.
+The relay is off by default. Uploaded telemetry packets may contain world/ship names, coordinates, systems status, nearby contacts, and saved GPS names and coordinates, but not mission records or Ollama prompts. The separate private mission channel copies allowlisted records only after both the hosted grant and local opt-in. Disable the telemetry relay locally to erase the raw local key; revoke the device on the hosted page to reject future access. Hosted telemetry retention is bounded to 1,000 packets and 32 MB. Mission records persist independently; pre-write mission backups retain the latest 30 per world.
 
 ## Verification
 

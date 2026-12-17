@@ -5,7 +5,7 @@ import { MissionWorkspace } from './MissionWorkspace'
 import { CovenantConsole } from './CovenantConsole'
 import { createCovenantState, validateCovenantState, type CovenantState } from './covenant'
 import { reconcileCrewEdit } from './covenantBridge'
-import { Quarters } from './Quarters'
+import { portraitOptions, portraitSheetConfigs, portraitBackgroundStyle } from './portraitCatalog'
 import type { BedScan, QuartersState } from './quarters'
 import { buildMissionOpportunities, isHiredCrew } from './missions'
 import { MapPlanner, type MapPick } from './MapPlanner'
@@ -834,26 +834,6 @@ type StoresRecord = {
   notes: string
 }
 
-type PortraitOption = {
-  id: string
-  label: string
-  specialty: string
-  sheetUrl: string
-  column: number
-  row: number
-}
-
-type PortraitEntry = {
-  id: string
-  label: string
-  specialty: string
-}
-
-type PortraitSheetConfig = {
-  label: string
-  url: string
-  entries: PortraitEntry[]
-}
 
 export type ShipOSExperience = 'navigation' | 'console'
 export type ShipOSTelemetrySource = 'local' | 'hosted'
@@ -894,149 +874,6 @@ const currentShipTime = 'Player-defined mission time'
 
 
 
-function portraitEntry(id: string, label: string, specialty: string): PortraitEntry {
-  return { id, label, specialty }
-}
-
-function createPortraitOptions(sheetUrl: string, entries: PortraitEntry[]): PortraitOption[] {
-  return entries.map((entry, index) => ({
-    ...entry,
-    sheetUrl,
-    column: index % 4,
-    row: Math.floor(index / 4),
-  }))
-}
-
-const portraitSheetConfigs: PortraitSheetConfig[] = [
-  {
-    label: 'Shipboard Core',
-    url: '/shipos/portrait-sheet.png',
-    entries: [
-      portraitEntry('portrait-command-red', 'Command Red', 'Captain / XO'),
-      portraitEntry('portrait-security-blue', 'Security Blue', 'Security / Tactical'),
-      portraitEntry('portrait-nav-slate', 'Nav Slate', 'Navigator / Comms'),
-      portraitEntry('portrait-frontier-olive', 'Frontier Olive', 'Pilot / Contractor'),
-      portraitEntry('portrait-flight-white', 'Flight White', 'Flight officer'),
-      portraitEntry('portrait-engineer-veteran', 'Engineer Veteran', 'Engineering'),
-      portraitEntry('portrait-medical-white', 'Medical White', 'Medical / Science'),
-      portraitEntry('portrait-dock-amber', 'Dock Amber', 'Steward / Broker'),
-      portraitEntry('portrait-admin-green', 'Admin Green', 'Station official'),
-      portraitEntry('portrait-crew-olive', 'Crew Olive', 'Deckhand / Passenger'),
-      portraitEntry('portrait-signals-rust', 'Signals Rust', 'Signals / Analyst'),
-      portraitEntry('portrait-owner-grey', 'Owner Grey', 'Owner / Patron'),
-    ],
-  },
-  {
-    label: 'Frontier & Station',
-    url: '/shipos/portrait-sheet-02.png',
-    entries: [
-      portraitEntry('portrait-frontier-watch', 'Frontier Watch', 'Expedition support'),
-      portraitEntry('portrait-orbital-tech', 'Orbital Tech', 'Station technician'),
-      portraitEntry('portrait-port-security', 'Port Security', 'Security / Watch'),
-      portraitEntry('portrait-station-operator', 'Station Operator', 'Control room'),
-      portraitEntry('portrait-blackwatch', 'Blackwatch', 'Boarding defense'),
-      portraitEntry('portrait-trail-surveyor', 'Trail Surveyor', 'Outer survey'),
-      portraitEntry('portrait-family-traveler', 'Family Traveler', 'Civilian passage'),
-      portraitEntry('portrait-blue-crewman', 'Blue Crewman', 'Deck operations'),
-      portraitEntry('portrait-admin-blonde', 'Admin Clerk', 'Station administration'),
-      portraitEntry('portrait-hazard-miner', 'Hazard Miner', 'Industrial crew'),
-      portraitEntry('portrait-red-runner', 'Red Runner', 'Courier / Rescue'),
-      portraitEntry('portrait-field-analyst', 'Field Analyst', 'Medical / Science'),
-    ],
-  },
-  {
-    label: 'Naval & Operations',
-    url: '/shipos/portrait-sheet-03.png',
-    entries: [
-      portraitEntry('portrait-navy-captain', 'Navy Captain', 'Command veteran'),
-      portraitEntry('portrait-xo-slate', 'XO Slate', 'Executive officer'),
-      portraitEntry('portrait-field-pilot', 'Field Pilot', 'Flight operations'),
-      portraitEntry('portrait-trauma-doctor', 'Trauma Doctor', 'Ship medical'),
-      portraitEntry('portrait-fusion-engineer', 'Fusion Engineer', 'Engineering'),
-      portraitEntry('portrait-boarding-veteran', 'Boarding Veteran', 'Security'),
-      portraitEntry('portrait-galley-chief', 'Galley Chief', 'Steward / Cook'),
-      portraitEntry('portrait-comms-headset', 'Comms Headset', 'Signals'),
-      portraitEntry('portrait-salvage-operator', 'Salvage Operator', 'Recovery'),
-      portraitEntry('portrait-dock-inspector', 'Dock Inspector', 'Port services'),
-      portraitEntry('portrait-cargo-master', 'Cargo Master', 'Freight'),
-      portraitEntry('portrait-yard-chief', 'Yard Chief', 'Shipyard'),
-    ],
-  },
-  {
-    label: 'Civilian & Trade',
-    url: '/shipos/portrait-sheet-04.png',
-    entries: [
-      portraitEntry('portrait-hydroponics', 'Hydroponics', 'Agricultural systems'),
-      portraitEntry('portrait-civil-engineer', 'Civil Engineer', 'Infrastructure'),
-      portraitEntry('portrait-clergy-traveler', 'Clergy Traveler', 'Religious vocation'),
-      portraitEntry('portrait-outer-surveyor', 'Outer Surveyor', 'Exploration'),
-      portraitEntry('portrait-passenger-red', 'Passenger Red', 'Civilian traveler'),
-      portraitEntry('portrait-device-rep', 'Device Rep', 'Medical sales'),
-      portraitEntry('portrait-parish-admin', 'Parish Admin', 'Civilian support'),
-      portraitEntry('portrait-cargo-broker', 'Cargo Broker', 'Freight business'),
-      portraitEntry('portrait-station-teacher', 'Station Teacher', 'Civilian educator'),
-      portraitEntry('portrait-repair-foreman', 'Repair Foreman', 'Port labor'),
-      portraitEntry('portrait-freight-clerk', 'Freight Clerk', 'Manifest desk'),
-      portraitEntry('portrait-commuter', 'Commuter', 'Passenger'),
-    ],
-  },
-  {
-    label: 'Medical & Rescue',
-    url: '/shipos/portrait-sheet-05.png',
-    entries: [
-      portraitEntry('portrait-or-surgeon', 'OR Surgeon', 'Surgery'),
-      portraitEntry('portrait-flight-nurse', 'Flight Nurse', 'Critical care'),
-      portraitEntry('portrait-ambulance-pilot', 'Ambulance Pilot', 'Medical flight'),
-      portraitEntry('portrait-rescue-tech', 'Rescue Tech', 'Patient movement'),
-      portraitEntry('portrait-cryo-specialist', 'Cryo Specialist', 'Cryogenic medicine'),
-      portraitEntry('portrait-toxicology', 'Toxicology', 'Exposure control'),
-      portraitEntry('portrait-biomed-engineer', 'Biomed Engineer', 'Medical systems'),
-      portraitEntry('portrait-hospital-admin', 'Hospital Admin', 'Clinical authority'),
-      portraitEntry('portrait-field-medic', 'Field Medic', 'Emergency medicine'),
-      portraitEntry('portrait-quarantine', 'Quarantine', 'Isolation control'),
-      portraitEntry('portrait-recovery-coord', 'Recovery Coord', 'Recovery coordinator'),
-      portraitEntry('portrait-medical-logistics', 'Medical Logistics', 'Supplies'),
-    ],
-  },
-  {
-    label: 'Industrial & Belt',
-    url: '/shipos/portrait-sheet-06.png',
-    entries: [
-      portraitEntry('portrait-asteroid-prospector', 'Prospector', 'Asteroid work'),
-      portraitEntry('portrait-ore-pilot', 'Ore Pilot', 'Heavy lift'),
-      portraitEntry('portrait-plant-mechanic', 'Plant Mechanic', 'Fusion plant'),
-      portraitEntry('portrait-salvage-cutter', 'Salvage Cutter', 'Wreck recovery'),
-      portraitEntry('portrait-drone-surveyor', 'Drone Surveyor', 'Survey drones'),
-      portraitEntry('portrait-union-rep', 'Union Rep', 'Freight labor'),
-      portraitEntry('portrait-station-welder', 'Station Welder', 'Structural work'),
-      portraitEntry('portrait-hydrogen-tech', 'Hydrogen Tech', 'Fuel plant'),
-      portraitEntry('portrait-roughneck-medic', 'Roughneck Medic', 'Industrial medical'),
-      portraitEntry('portrait-belt-courier', 'Belt Courier', 'Courier work'),
-      portraitEntry('portrait-hazard-adjuster', 'Hazard Adjuster', 'Claims'),
-      portraitEntry('portrait-frontier-mayor', 'Frontier Mayor', 'Settlement admin'),
-    ],
-  },
-  {
-    label: 'Authority & Network',
-    url: '/shipos/portrait-sheet-07.png',
-    entries: [
-      portraitEntry('portrait-district-marshal', 'District Marshal', 'Local authority'),
-      portraitEntry('portrait-traffic-control', 'Traffic Control', 'Local traffic (fiction)'),
-      portraitEntry('portrait-port-inspector', 'Port Inspector', 'Port authority'),
-      portraitEntry('portrait-registry-archivist', 'Registry Archivist', 'Archive records'),
-      portraitEntry('portrait-relay-clerk', 'Relay Clerk', 'OldEarth relay'),
-      portraitEntry('portrait-guild-dispatch', 'Guild Dispatch', 'Flight guild'),
-      portraitEntry('portrait-passenger-agent', 'Passenger Agent', 'Passenger exchange'),
-      portraitEntry('portrait-customs-officer', 'Customs Officer', 'Customs'),
-      portraitEntry('portrait-copper-wake', 'Copper Wake', 'Hiring hall'),
-      portraitEntry('portrait-contract-broker', 'Contract Broker', 'Job market'),
-      portraitEntry('portrait-legal-advocate', 'Legal Advocate', 'Contract law'),
-      portraitEntry('portrait-systems-admin', 'Systems Admin', 'Orbital systems'),
-    ],
-  },
-]
-
-const portraitOptions: PortraitOption[] = portraitSheetConfigs.flatMap((sheet) => createPortraitOptions(sheet.url, sheet.entries))
 
 const bodyOrbitSpecs: Record<string, { parentId: string | null; guide: string }> = {
   'body-helena': { parentId: null, guide: 'Star System chart origin' },
@@ -2878,19 +2715,6 @@ function parseBlueprintSnapshot(text: string, fileName: string): BlueprintSnapsh
   }
 }
 
-function portraitOptionForId(id?: string) {
-  return portraitOptions.find((option) => option.id === id) ?? portraitOptions[0]
-}
-
-function portraitBackgroundStyle(id?: string): CSSProperties {
-  const portrait = portraitOptionForId(id)
-  const x = portrait.column === 0 ? 0 : (portrait.column / 3) * 100
-  const y = portrait.row === 0 ? 0 : (portrait.row / 2) * 100
-  return {
-    backgroundImage: `url("${portrait.sheetUrl}")`,
-    backgroundPosition: `${x}% ${y}%`,
-  }
-}
 
 function generatedPortraitStyle(portrait: GeneratedPortrait): CSSProperties {
   return {
@@ -6074,6 +5898,7 @@ export function ShipOSPage({
   const [securityIncidents, setSecurityIncidents] = usePersistentState<SecurityIncidentRecord[]>('shipos-security-incidents', initialSecurityIncidents)
   const [storesRecords, setStoresRecords] = usePersistentState<StoresRecord[]>('shipos-stores-records', initialStoresRecords)
   const [lastTelemetryPacket, setLastTelemetryPacket] = usePersistentState<TelemetryPacket | null>('shipos-last-telemetry-packet', null)
+  const covenantTelemetryMatches = Boolean(worldId && lastTelemetryPacket?.worldId === worldId)
   const alarmAudio = useAlarmAudio(masterAlarm.level, alarmSoundUplinkEnabled, alarmAudioMuted, lastTelemetryPacket?.stamp, masterAlarm.reason.startsWith('Manual '))
   const [liveTelemetryContacts, setLiveTelemetryContacts] = useState<ShipContact[]>(() => lastTelemetryPacket
     ? contactsFromTelemetryPacket(lastTelemetryPacket).filter((contact) => !isKnownPlanetaryChartContact(contact))
@@ -10450,16 +10275,16 @@ export function ShipOSPage({
       {!isNavigationExperience && <fieldset className="betaStoryFields"><MissionWorkspace requestedTool={requestedTool}
         worldId={worldId || 'unassigned-world'} hosted={isHostedTelemetry} readOnly={readOnly}
         jobs={jobRecords} setJobs={setJobRecords} crew={normalizedCrewMembers} setCrew={updateCrewRecords}
-        dispatch={(openQuarters, openCrew) => <CovenantConsole
-          state={covenantState} setState={setCovenantState} worldId={isHostedTelemetry ? lastTelemetryPacket?.worldId || worldId || 'unassigned-world' : worldId || 'unassigned-world'} readOnly={readOnly} hosted={isHostedTelemetry}
-          crew={crewMembers} setCrew={setCrewMembers} passengers={passengerFiles} setPassengers={setPassengerFiles} quarters={quarters}
-          contacts={allContacts.filter(contact => !/hostile|enemy/i.test(contact.relationship || ''))}
-          position={lastTelemetryPacket && Date.now() - Date.parse(lastTelemetryPacket.stamp || '') < 30000 ? currentPosition : null}
-          shipName={lastTelemetryPacket?.bedScan?.shipName || lastTelemetryPacket?.ship} shipId={lastTelemetryPacket?.bedScan?.shipId} cruiseSpeed={Number(cruiseSpeedDraft) || 100}
+        dispatch={(_openCrew, initialTab) => <CovenantConsole
+          state={covenantState} setState={setCovenantState} worldId={worldId || 'unassigned-world'} readOnly={readOnly} hosted={isHostedTelemetry}
+          crew={crewMembers} setCrew={setCrewMembers} passengers={passengerFiles} setPassengers={setPassengerFiles} quarters={quarters} setQuarters={setQuarters} initialTab={initialTab}
+          contacts={covenantTelemetryMatches ? allContacts.filter(contact => !/hostile|enemy/i.test(contact.relationship || '')) : []}
+          position={covenantTelemetryMatches && lastTelemetryPacket && Date.now() - Date.parse(lastTelemetryPacket.stamp || '') < 30000 ? currentPosition : null}
+          shipName={covenantTelemetryMatches ? lastTelemetryPacket?.bedScan?.shipName || lastTelemetryPacket?.ship : undefined} shipId={covenantTelemetryMatches ? lastTelemetryPacket?.bedScan?.shipId : undefined} cruiseSpeed={Number(cruiseSpeedDraft) || 100}
           portraits={[...portraitOptions.map(option => ({ id: option.id, label: option.label })), ...generatedPortraits.map(option => ({ id: option.id, label: option.name }))]}
           portrait={id => <PortraitTile portraitId={id} customPortraits={generatedPortraits} />}
           onNavigate={async stop => {
-            if (readOnly) return false
+            if (readOnly || !covenantTelemetryMatches) return false
             const ok = await sharedNavigation.publish({ destination: { id: stop.contactId || stop.id, name: stop.name, kind: 'gps', x: stop.x, y: stop.y, z: stop.z }, cruiseSpeed: Number(cruiseSpeedDraft) || 100 })
             if (ok) appendLog('COVENANT', `Projected itinerary stop ${stop.name}. Shared destination updated; no autopilot action.`)
             return ok
@@ -10469,17 +10294,24 @@ export function ShipOSPage({
             setBankEntries(current => current.some(entry => entry.id === id) ? current : [{ id, date: currentIsoDate(), kind: 'income', vendor: 'Covenant Space Flight Control', category: 'Charter settlement', amount: contract.payout, recurring: false, notes: `${contract.title} · ${contract.originName} → ${contract.destinationName}. Simulated contract; ShipOS ledger only. No game credits moved.` }, ...current])
             appendLog('COVENANT', `Recorded ${contract.payout.toLocaleString()} cr for ${contract.title}. ShipOS ledger only.`)
           }}
-          onOpenCrew={() => openCrew()} onOpenQuarters={openQuarters} log={appendLog}
+          onOpenRecord={(person, kind) => {
+            if (readOnly) return
+            if (kind === 'crew') {
+              const member = normalizedCrewMembers.find(item => item.id === person.crewId)
+              if (!member) throw Error('The linked crew file is no longer available.')
+              startEditingCrewMember(member)
+            } else {
+              const passenger = passengerFiles.find(item => item.id === person.passengerId)
+              if (!passenger) throw Error('The linked passenger or care file is no longer available.')
+              startEditingPassengerFile(passenger)
+            }
+          }} log={appendLog}
         />}
         opportunities={missionOpportunities} balance={operatingBalance} payroll={personnelPayroll}
         portraits={[...portraitOptions.map(option => ({ id: option.id, label: option.label })), ...generatedPortraits.map(option => ({ id: option.id, label: option.name }))]}
         portrait={id => <PortraitTile portraitId={id} customPortraits={generatedPortraits} />}
         renderTool={renderTab} route={setJobAsNavigationTarget} settle={settleJobToBank}
         openProfile={member => startEditingCrewMember(member)} log={appendLog}
-        quarters={<Quarters worldId={isHostedTelemetry ? lastTelemetryPacket?.worldId || '' : worldId || ''} readOnly={readOnly} hosted={isHostedTelemetry} state={quarters} setState={setQuarters} crew={normalizedCrewMembers} passengers={passengerFiles} openPerson={(kind, id) => {
-          if (kind === 'crew') { const person = normalizedCrewMembers.find(member => member.id === id); if (person) startEditingCrewMember(person) }
-          else { const person = passengerFiles.find(file => file.id === id); if (person) startEditingPassengerFile(person) }
-        }} />}
         recordEditors={<details className="betaConfiguration"><summary>Detailed records <small>Locations · directory · ship configuration · medical · security · supplies</small></summary>
         <RecordEditor title="Locations" records={savedLocationRecords} setRecords={setSavedLocationRecords} template={{ id: '', name: '', body: '', className: '', x: 0, y: 0, z: 0, knowledgeState: 'OBSERVED', confidence: 'PROBABLE', altitude: '', gravity: '', atmosphere: '', landingSuitability: '', approachNotes: '', hazards: '', previousVisits: [], knownRoutes: [], pilotAnnotations: '', whyHere: '', relatedJobIds: [], relatedEntityIds: [], updatedAt: Date.now() } satisfies LocationRecord} choices={{ knowledgeState: ['DETECTED','OBSERVED','SURVEYED','VERIFIED','DISPUTED','OBSOLETE','DESTROYED'], confidence: ['CONFIRMED','PROBABLE','RUMOR','DISPUTED'] }} />
         <RecordEditor title="People & organizations" records={directoryEntities} setRecords={setDirectoryEntities} template={{ id: '', kind: 'Person', name: '', role: '', relationship: '', standing: 'PROBABLE', privacy: 'Shipboard', locationIds: [], jobIds: [], notes: '' } satisfies DirectoryEntity} choices={{ kind: ['Person','Organization','Ship','Faction'], standing: ['CONFIRMED','PROBABLE','RUMOR','DISPUTED'], privacy: ['Public','Shipboard','Sensitive'] }} />

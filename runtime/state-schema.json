@@ -813,6 +813,14 @@
               "type": "string",
               "optional": true
             },
+            "catalogId": {
+              "type": "string",
+              "optional": true
+            },
+            "catalogWorldId": {
+              "type": "string",
+              "optional": true
+            },
             "crewId": {
               "type": "string",
               "optional": true
@@ -1084,6 +1092,23 @@
           "maxMinutes": {
             "type": "number",
             "optional": true
+          }
+        },
+        "optional": true
+      },
+      "portraitCatalog": {
+        "type": "object",
+        "fields": {
+          "worldId": {
+            "type": "string",
+            "optional": false
+          },
+          "representedIds": {
+            "type": "array",
+            "item": {
+              "type": "string"
+            },
+            "optional": false
           }
         },
         "optional": true

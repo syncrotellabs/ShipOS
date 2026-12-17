@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import { ShipOSPage } from './ShipOSPage'
 import { downloadRecovery, initializeLocalState, localApi, synchronize, usePersistentState } from './localState'
 import type { LocalSession, WorldState } from './localState'
+import { MissionSyncSettings, missionSyncLabel, type MissionSyncStatus } from './MissionSyncSettings'
 
 type Status = {
   version: string; worldId: string; worldName: string; dataDir?: string
@@ -12,13 +13,14 @@ type Status = {
   gameChat: { enabled: boolean; proactiveMinutes: number; available: boolean; lastRequestAt: string | null; lastReplyAt: string | null; nextProactiveAt: string | number | null; error: string }
   gameBridge: { connected: boolean; deviceId: string | null }
   relay: { enabled: boolean; configured: boolean; connected: boolean; url: string; lastSuccessAt: string | null; error: string }
+  missionSync?: MissionSyncStatus
 }
 type Device = { id: string; label: string; role: 'editor' }
 type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: string | null }
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
 type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
 type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
-const fallbackVersion = '0.2.0-beta.16'
+const fallbackVersion = '0.2.0-beta.17'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
 & .\\public\\shipos\\addons\\shipos-local-telemetry-mod\\install-shipos-local-telemetry-mod.cmd`
@@ -47,7 +49,7 @@ export function BetaNotice() {
     <h2 id="beta-title">Your ship. Your missions.<br />Still a work in progress.</h2>
     <p>ShipOS is a free, open-source companion for local, single-player Space Engineers.</p>
     <p><strong>Mission tools and AI advice are experimental.</strong> Plans and ledger entries are not live game facts. NPC deployment is a separate local-only action requiring in-game approval.</p>
-    <p>Your records stay on the gaming PC by default. Optional tablet sharing works on your trusted local network; an explicitly enabled Echoboard relay can send game telemetry and GPS coordinates over HTTPS for remote viewing. Optional AI can run on this PC or another computer on your private network.</p>
+    <p>Your records stay on the ShipOS host by default. Optional tablet sharing works on your trusted local network; an explicitly enabled Echoboard relay can send game telemetry and GPS coordinates over HTTPS for remote viewing. A separate private mission-sync grant can synchronize your world’s mission records with the owner-only hosted console. Optional AI can run on this PC or another computer on your private network.</p>
     <p className="betaMuted">Back up important stories. If telemetry goes stale, the screen shows the last known reading.</p>
     <button autoFocus className="betaPrimary" onClick={() => { localStorage.setItem('shipos-beta-notice-v2', 'accepted'); dialog.current?.close(); setAccepted(true) }}>Got it — let’s play</button>
   </dialog>
@@ -143,7 +145,7 @@ function AiTerminal({ open, onClose, status }: { open: boolean; onClose: () => v
   </section>
 }
 
-function LocalSettings({ session, status, refresh }: { session: LocalSession; status: Status | null; refresh: () => Promise<void> }) {
+function LocalSettings({ session, status, openedWorldId, refresh }: { session: LocalSession; status: Status | null; openedWorldId: string; refresh: () => Promise<void> }) {
   const [address, setAddress] = useState('')
   const [qr, setQr] = useState('')
   const [pairUrl, setPairUrl] = useState('')
@@ -253,7 +255,7 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
     </section>
     <section className="betaSettingsSection"><h3>Optional Echoboard telemetry relay</h3>
       <p>Send live Space Engineers telemetry to <code>shipos.echoboardhq.com</code> over outbound HTTPS. Anyone can watch the public map, labels, exact XYZ, course, horizon and synthetic FLIR without signing in. No inbound port or home-network forwarding is required.</p>
-      <p><strong>Ship/GPS/contact labels, exact positions and the destination are public, including the last known snapshot after disconnecting.</strong> Full telemetry and hosted records remain private to the echoboard owner account. Authorized consoles share one destination and cruise speed per game world. Story records and Ollama prompts are not uploaded. No steering, blocks, inventory, crew or credits can be controlled through the relay. Offline route changes are not queued; reconnect and try again.</p>
+      <p><strong>Ship/GPS/contact labels, exact positions and the destination are public, including the last known snapshot after disconnecting.</strong> Full telemetry and hosted records remain private to the echoboard owner account. Authorized consoles share one destination and cruise speed per game world. Default telemetry keys do not upload mission records or Ollama prompts. Private mission records require the separate owner grant and local opt-in below. No steering, blocks, inventory, NPC deployment, or in-game credits can be controlled through the relay. Offline route changes are not queued; reconnect and try again.</p>
       <label>One-time relay key from the hosted administrator page<input type="password" autoComplete="off" value={relayToken} onChange={event => setRelayToken(event.target.value)} placeholder="shipos_relay_…" maxLength={80} /></label>
       <div className="betaActions"><button disabled={busy || status?.relay.enabled || !relayToken.trim()} onClick={() => void act(async () => {
         await localApi('/api/admin/relay', { enabled: true, token: relayToken.trim() }); setRelayToken(''); setMessage('Secure telemetry relay enabled. The next game packet will be uploaded.')
@@ -262,7 +264,8 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
       })}>Disable &amp; forget key</button></div>
       <p className="betaMuted">Status: {status?.relay.connected ? 'Connected' : status?.relay.enabled ? status.relay.error || 'Waiting for the hosted service' : 'Off'}{status?.relay.lastSuccessAt ? ` · last upload ${new Date(status.relay.lastSuccessAt).toLocaleString()}` : ''}. Relay keys are created and revoked by a WordPress administrator at {status?.relay.url || 'https://shipos.echoboardhq.com'}.</p>
     </section>
-    <section className="betaSettingsSection"><h3>Mission data & recovery</h3><p>SQLite database on this PC. Each identified game world has separate mission records. Reset and restore create a local snapshot first; the newest 30 snapshots are kept.</p>
+    <MissionSyncSettings status={status?.missionSync} worldId={status?.worldId || ''} openedWorldId={openedWorldId} worldName={status?.worldName || ''} stableWorld={Boolean(status?.telemetry.stableWorldIdentity)} relayEnabled={Boolean(status?.relay.enabled)} refresh={refresh} />
+    <section className="betaSettingsSection"><h3>Mission data & recovery</h3><p>SQLite database on this PC. Each identified game world has separate mission records. Reset and restore create a local snapshot first; the newest 30 snapshots are kept. When private mission sync is enabled, these records can also synchronize with Echoboard.</p>
       <p className="betaMuted">{status?.dataDir}</p>
       <div className="betaActions"><a href="/api/admin/backup" download>Download mission backup</a><button onClick={downloadRecovery}>Download unsaved draft</button>
       <label className="betaFile">Restore backup<input type="file" accept=".json,application/json" onChange={event => { const file = event.target.files?.[0]; if (!file) return; void act(async () => {
@@ -291,7 +294,7 @@ export function App() {
   useEffect(() => {
     let cancelled = false
     void boot().then(result => { if (!cancelled) { setReady(result); void refresh().catch(() => undefined) } }).catch(error => { if (!cancelled) setError(error.message) })
-    const timer = window.setInterval(() => { if (!cancelled) void refresh().catch(() => setStatus(current => current ? { ...current, telemetry: { ...current.telemetry, connected: false } } : current)) }, 3000)
+    const timer = window.setInterval(() => { if (!cancelled) void refresh().catch(() => setStatus(current => current ? { ...current, telemetry: { ...current.telemetry, connected: false }, missionSync: current.missionSync ? { ...current.missionSync, connected: false, error: 'Cannot refresh the local helper status. Check the ShipOS connection.' } : undefined } : current)) }, 3000)
     return () => { cancelled = true; window.clearInterval(timer) }
   }, [])
   useEffect(() => {
@@ -310,11 +313,11 @@ export function App() {
   return <>
     <header className={`betaHeader${page === 'telemetry' ? ' telemetry' : ''}`}><a href="/" className="betaBrand" aria-label={`ShipOS local beta version ${status?.version || fallbackVersion}; ${worldLabel}`}>SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>LOCAL BETA · v{status?.version || fallbackVersion}</small><small>{worldLabel}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Mission control</button></nav><button type="button" className="betaTerminalToggle" aria-label="Toggle AI terminal" aria-expanded={terminalOpen} title="AI terminal · press the tilde key" onClick={() => setTerminalOpen(current => !current)}>~</button><span className={`betaConnection ${status?.telemetry.connected ? 'live' : ''}`}>{status?.telemetry.connected ? 'Game connected' : 'Waiting / stale'}</span></header>
     {ready ? <>
-      {page === 'story' && <div className="betaStatus"><span>{worldLabel}</span><span>{ready.session.role === 'editor' ? 'Paired play screen' : 'ShipOS host console'}</span></div>}
+      {page === 'story' && <div className="betaStatus"><span>{worldLabel}</span><span>{ready.session.role === 'editor' ? 'Paired play screen' : 'ShipOS host console'}</span><span>{missionSyncLabel(status?.missionSync)}</span></div>}
       {(!status?.telemetry.stableWorldIdentity || status.worldId !== ready.world.worldId) && <p className={`betaNotice${page === 'telemetry' ? ' telemetry' : ''}`}>{status?.worldId !== ready.world.worldId && status ? 'World changed. Reload to open its separate records.' : ready.world.worldId !== 'unassigned-world' ? 'Waiting for fresh game telemetry. Your last selected world’s records remain available; game actions stay disabled until the current world is confirmed.' : 'Waiting for stable world identity. Enable the bundled telemetry mod and reload your world. Until then, records belong to an unassigned local profile.'}</p>}
       {page === 'story' && <details className="betaConfiguration"><summary>Mission brief & long-term goal</summary><MissionStart viewer={false} /></details>}
       <ShipOSPage readOnly={false} worldId={ready.world.worldId} experience={page === 'telemetry' ? 'navigation' : 'console'}
-        configuration={<LocalSettings session={ready.session} status={status} refresh={refresh} />} />
+        configuration={<LocalSettings session={ready.session} status={status} openedWorldId={ready.world.worldId} refresh={refresh} />} />
     </> : <section className="betaMission"><h1>{error ? 'Let’s reconnect ShipOS' : 'Opening your local console…'}</h1><p>{error || 'Connecting to the helper on the ShipOS host.'}</p>{error && <><p>On a tablet, generate a fresh pairing QR on the ShipOS host. On that computer, launch ShipOS from its shortcut.</p><button onClick={() => window.location.reload()}>Retry</button></>}</section>}
     <footer className={`betaFooter${page === 'telemetry' ? ' telemetry' : ''}`}>Free & open source · MIT · No subscriptions · Local-first with optional secure telemetry relay</footer>
     <AiTerminal open={terminalOpen} onClose={() => setTerminalOpen(false)} status={status} />
