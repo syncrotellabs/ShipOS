@@ -67,8 +67,34 @@ test('hosted telemetry renders the latest real-world snapshot without treating t
   assert.match(hosted, /telemetrySource="hosted"/)
   assert.match(hosted, /Map showing last known telemetry/)
   assert.match(page, /telemetrySource === 'local' && worldId/)
-  assert.match(page, /Map snapshot ·/)
+  assert.match(page, /Last known position ·/)
   assert.match(state, /'shipos-map-camera-mode'/)
+})
+
+test('telemetry keeps routine navigation copy quiet and places corridor controls below the map', async () => {
+  const page = await read('../src/ShipOSPage.tsx')
+  const navigation = await read('../src/navigation.ts')
+  assert.doesNotMatch(navigation, /Flight path synced through Echoboard/)
+  assert.doesNotMatch(page, /Planning and LCD display only\./)
+  assert.match(page, /sharedNavigation\.status && <small role="status">/)
+  assert.match(navigation, /Last known route · relay unavailable/)
+  assert.doesNotMatch(page, /Live broadcast · updates every 2 seconds · position/)
+  assert.match(page, />XYZ \{formatCoord\(currentPosition\.x\)\} \/ \{formatCoord\(currentPosition\.y\)\} \/ \{formatCoord\(currentPosition\.z\)\}<\/p>/)
+  const canvas = page.indexOf('<ShipSystemMap contacts=')
+  const planner = page.indexOf('<MapPlanner points=')
+  const instruments = page.indexOf('<details className="betaFlightDetail">', canvas)
+  assert.ok(canvas > 0 && planner > canvas && planner < instruments)
+})
+
+test('map summary omits redundant headings and scale text while preserving scale controls', async () => {
+  const page = await read('../src/ShipOSPage.tsx')
+  assert.doesNotMatch(page, /Hosted star-system chart|Local star-system chart|Local Star System chart|Planetary map & nearby contacts/)
+  const summary = page.match(/<summary className="shipOsMapDrawerSummary"[^>]*>[\s\S]*?<\/summary>/)?.[0]
+  assert.ok(summary)
+  assert.match(summary, /aria-label="Star map"/)
+  assert.doesNotMatch(summary, /Planet Scale|True SE|Tactical/)
+  assert.match(page, /aria-label="Planet scale mode"/)
+  assert.match(page, /onClick=\{\(\) => setBodyScaleMode\('true-scale'\)\}>True SE<\/button>/)
 })
 
 test('native installer is a guided offline setup and includes start and uninstall entries', async () => {

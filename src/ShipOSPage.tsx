@@ -10100,7 +10100,6 @@ export function ShipOSPage({
   )
   const mapControls = (<>          <div className="shipOsMapHeader">
             <div className="shipOsMapTitleBlock">
-              <span>{isHostedTelemetry ? 'Hosted star-system chart' : isNavigationExperience ? 'Local star-system chart' : 'Local Star System chart'}</span>
               <h2>{mapCameraMode === 'forward' ? 'Forward Sensor View' : 'Orbital Sensor Map'}</h2>
               <div className="shipOsMapFocusControls">
                 <div className="shipOsMapControlRow">
@@ -10119,7 +10118,6 @@ export function ShipOSPage({
                 <span className="shipOsMapFocusStatus">{mapCameraMode === 'forward'
                   ? `Attitude course: ${headingLabel(alarmFlightDirector.headingDegrees)}`
                   : `Pivot: ${mapFocusContactIsVisible ? mapLabelForContact(mapFocusContact) : `${mapLabelForContact(mapFocusContact)} hidden`}`}</span>
-                {!isNavigationExperience && mapShortcutLegend}
               </div>
             </div>
             <dl>
@@ -10243,11 +10241,10 @@ export function ShipOSPage({
       <section className="betaNavigationBar" aria-label="Shared flight path">
         <div><strong>{sharedNavigation.plan ? `Destination: ${plannedDestination.name}` : 'No active flight path'}</strong>
           {sharedNavigation.plan && <span>{formatKm(routeDistance)} · Cruise ETA {routeEta} at {cruiseSpeed} m/s</span>}
-          <small role="status">{sharedNavigation.status}</small>
+          {sharedNavigation.status && <small role="status">{sharedNavigation.status}</small>}
         </div>
         <button disabled={readOnly || !sharedNavigation.ready || !sharedNavigation.plan} onClick={() => void sharedNavigation.publish(null)}>Clear flight path</button>
-        <small>Planning and LCD display only. ETA assumes constant cruise speed; no acceleration, braking or obstacle avoidance.
-          {lastTelemetryPacket && lastTelemetryPacket.navigationProtocol !== 1 && ' Update the Windows collector and bundled mod for navigation LCD support.'}</small>
+        {lastTelemetryPacket && lastTelemetryPacket.navigationProtocol !== 1 && <small>Update the Windows collector and bundled mod for navigation LCD support.</small>}
       </section>
       {lastTelemetryPacket && !lastTelemetryPacket.fleet && <p className="betaMuted">Fleet telemetry needs the updated local mod. Save and reload your world after installing it.</p>}
       {Number(lastTelemetryPacket?.fleetEligibleCount) > fleet.length && <p className="betaNotice">Showing the nearest {fleet.length} of {lastTelemetryPacket?.fleetEligibleCount} eligible grids (beta limit: 128).</p>}
@@ -10265,16 +10262,11 @@ export function ShipOSPage({
           if (!isNavigationExperience) setMapDrawerOpen(event.currentTarget.open)
         }}
       >
-        <summary className="shipOsMapDrawerSummary">
-          <div className="shipOsMapDrawerTitle">
-            <span>{isHostedTelemetry ? 'Hosted star-system chart' : isNavigationExperience ? 'Local star-system chart' : 'Local Star System chart'}</span>
-            <strong>Planetary map & nearby contacts</strong>
-          </div>
+        <summary className="shipOsMapDrawerSummary" aria-label="Star map">
           <dl className="shipOsMapDrawerStatus" aria-label="Current navigation summary">
             <div><dt>Contacts</dt><dd>{visibleContacts.length} / {allContacts.length}</dd></div>
             <div><dt>Range</dt><dd>{formatKm(routeDistance)}</dd></div>
             <div><dt>ETA</dt><dd>{navigationPlan.destinationId ? routeEta : '—'}</dd></div>
-            <div><dt>Planet Scale</dt><dd>{bodyScaleMode === 'true-scale' ? 'True SE' : 'Tactical'}</dd></div>
           </dl>
           <b className="shipOsMapDrawerCue" aria-hidden="true">
             <span className="shipOsMapDrawerClosed">Open Drawer</span>
@@ -10282,13 +10274,14 @@ export function ShipOSPage({
           </b>
         </summary>
         {(mapDrawerOpen || isNavigationExperience) && <div className="shipOsMapDrawerBody">
-          {isNavigationExperience && mapShortcutLegend}
+          {mapShortcutLegend}
+          {alarmControls}
+          {!lastTelemetryPacket && <p className="betaNotice">{isHostedTelemetry ? 'Waiting for the first hosted telemetry snapshot. Once received, the map will retain and display the last known location and contacts.' : 'Waiting for game telemetry. No position, vessel, or sensor readings are assumed.'}</p>}
+          {isHostedTelemetry && lastTelemetryPacket && <p className={`betaNotice shipOsLastKnownNotice${hostedMapLive ? ' live' : ''}`} title={hostedMapLive ? 'Live telemetry' : `Last known position · ${telemetryPacketAgeLabel(lastTelemetryPacket.stamp)}`}>XYZ {formatCoord(currentPosition.x)} / {formatCoord(currentPosition.y)} / {formatCoord(currentPosition.z)}</p>}
+          {lastTelemetryPacket && <ShipSystemMap contacts={visibleContacts} encounterMemory={visibleEncounterMemory} systemBodies={calibratedStarSystemBodies.filter(body => planetaryChartOverrides[body.id])} currentPosition={currentPosition} currentShipContact={currentShipContact} flightRoutes={flightRoutes} travelCorridors={plottedCorridors} rangeArc={rangeArc} focusContactId={mapFocusContactIsVisible ? mapFocusContact.id : currentShipContactId} focusRequestId={mapFocusRequest} projectedContact={navigationPlan.destinationId ? plannedDestination : null} selectedContactId={selectedContactId} bodyScaleMode={bodyScaleMode} cameraMode={mapCameraMode} attitudeTelemetry={lastTelemetryPacket} nonPlayerGridLabelsVisible={nonPlayerGridLabelsVisible} pinnedContactLabels={pinnedContactLabels} onSelectContact={handleSelectContact} telemetryTrail={telemetryHistory} />}
           <MapPlanner points={plannerPoints} corridors={travelCorridors} setCorridors={setTravelCorridors} measurement={mapMeasurement} setMeasurement={setMapMeasurement} draft={corridorDraft} setDraft={setCorridorDraft} pick={mapPick} setPick={setMapPick} readOnly={readOnly} />
           {rangeArc && <output className="mapMeasurementReadout">{rangeArc.from.name} → {rangeArc.to.name}: {rangeArc.label} · last reported positions</output>}
-          {!lastTelemetryPacket && <p className="betaNotice">{isHostedTelemetry ? 'Waiting for the first hosted telemetry snapshot. Once received, the map will retain and display the last known location and contacts.' : 'Waiting for game telemetry. No position, vessel, or sensor readings are assumed.'}</p>}
-          {isHostedTelemetry && lastTelemetryPacket && <p className={`betaNotice shipOsLastKnownNotice${hostedMapLive ? ' live' : ''}`}>{hostedMapLive ? 'Live broadcast · updates every 2 seconds · position' : `Map snapshot · ${telemetryPacketAgeLabel(lastTelemetryPacket.stamp)} · last known position`} {formatCoord(currentPosition.x)} / {formatCoord(currentPosition.y)} / {formatCoord(currentPosition.z)}</p>}
           {lastTelemetryPacket && <>
-          <ShipSystemMap contacts={visibleContacts} encounterMemory={visibleEncounterMemory} systemBodies={calibratedStarSystemBodies.filter(body => planetaryChartOverrides[body.id])} currentPosition={currentPosition} currentShipContact={currentShipContact} flightRoutes={flightRoutes} travelCorridors={plottedCorridors} rangeArc={rangeArc} focusContactId={mapFocusContactIsVisible ? mapFocusContact.id : currentShipContactId} focusRequestId={mapFocusRequest} projectedContact={navigationPlan.destinationId ? plannedDestination : null} selectedContactId={selectedContactId} bodyScaleMode={bodyScaleMode} cameraMode={mapCameraMode} attitudeTelemetry={lastTelemetryPacket} nonPlayerGridLabelsVisible={nonPlayerGridLabelsVisible} pinnedContactLabels={pinnedContactLabels} onSelectContact={handleSelectContact} telemetryTrail={telemetryHistory} />
           <details className="betaFlightDetail"><summary>Flight instruments & contact detail</summary>
           <ShipFlightDirector packet={displayTelemetry} currentPosition={displayPosition} bodies={calibratedStarSystemBodies} />
           <section className="shipOsVelocityTelemetry" aria-label="Relative and absolute velocity telemetry">
@@ -10383,7 +10376,6 @@ export function ShipOSPage({
         <details><summary>Map options & contact filters</summary>{mapControls}</details>
         <details><summary>Telemetry diagnostics & manual tools</summary>{renderTab('telemetry')}</details>
         <details><summary>Navigation, GPS & route planning</summary>{renderTab('navigation')}</details>
-        <details><summary>Local alarm tests</summary>{alarmControls}</details>
         {displayControls}
       </details>
 

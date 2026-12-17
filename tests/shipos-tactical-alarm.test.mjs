@@ -41,6 +41,11 @@ test('ShipOS keeps asteroid caution alarms and uses clickable markers without ge
   assert.match(source, /press to reset/)
   assert.match(source, /shipos-alarm-sound-uplink-enabled/)
   assert.match(source, /Preference \{alarmSoundUplinkEnabled \? 'Enabled' : 'Disabled'\}/)
+  assert.match(source, /\{mapShortcutLegend\}\s+\{alarmControls\}/)
+  assert.ok(source.indexOf('{alarmControls}') < source.indexOf('<ShipSystemMap contacts='))
+  assert.doesNotMatch(source, /<details><summary>Local alarm tests<\/summary>/)
+  assert.equal(source.match(/\{alarmControls\}/g)?.length, 1)
+  assert.equal(source.match(/\{mapShortcutLegend\}/g)?.length, 1)
 
   assert.match(styles, /\.shipOsMasterAlarm-caution[\s\S]*#e8bd19/)
   assert.match(styles, /\.shipOsMasterAlarm-critical[\s\S]*#e21b1b/)

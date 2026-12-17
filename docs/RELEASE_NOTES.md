@@ -1,4 +1,13 @@
-# ShipOS 0.2.0-beta.9 shared navigation
+# ShipOS 0.2.0-beta.10 telemetry layout cleanup
+
+Date: 2026-12-17. UI-only update; mod **2026.12.17.3** and the existing navigation protocol are unchanged.
+
+- Removed the routine flight-path synchronization message, planning disclaimer, redundant map headings and planet-scale summary. Connection errors and stale-route warnings remain visible; scale controls remain in Configuration.
+- Moved travel corridors and distance arcs below the map. The hosted position readout now shows only XYZ coordinates, with freshness available in its tooltip and the connection indicator.
+- Moved alarm controls directly below Numpad visibility, above the map, without a separate alarm drawer. The existing alarm indicator, reset and local preference remain beside the test buttons.
+- Rebuilt the unsigned Windows installer with the same interface changes. Existing beta.9 gaming-PC collectors and the current mod do not need an update for this UI cleanup.
+
+## Previous: 0.2.0-beta.9 shared navigation
 
 Date: 2026-12-17. See [setup and limits](NAVIGATION.md).
 

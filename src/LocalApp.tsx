@@ -18,7 +18,7 @@ type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: 
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
 type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
 type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
-const fallbackVersion = '0.2.0-beta.9'
+const fallbackVersion = '0.2.0-beta.10'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
 & .\\public\\shipos\\addons\\shipos-local-telemetry-mod\\install-shipos-local-telemetry-mod.cmd`

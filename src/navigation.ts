@@ -52,6 +52,6 @@ export function useSharedNavigation(worldId?: string) {
   return {
     plan: active?.plan || null, publish,
     ready: Boolean(active) && active?.canEdit !== false && !saving,
-    status: saving ? 'Sharing flight path…' : error || loadError || active?.error || (!active ? 'Waiting for shared navigation…' : active.synchronized === false ? 'Last known route · relay unavailable' : active.authority === 'hosted' ? 'Flight path synced through Echoboard' : 'Flight path shared on this host · Echoboard relay off'),
+    status: saving ? 'Sharing flight path…' : error || loadError || active?.error || (!active ? 'Waiting for shared navigation…' : active.synchronized === false ? 'Last known route · relay unavailable' : ''),
   }
 }

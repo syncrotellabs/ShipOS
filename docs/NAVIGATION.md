@@ -13,7 +13,7 @@ The hosted plan is authoritative while the relay is enabled. If two consoles edi
 
 ## In-game navigation LCD
 
-Update both the **beta.9 Windows collector** and **mod 2026.12.17.3** using the installer, with the game closed, then reload the world. Collector-only or mod-only upgrades are insufficient for the split-PC display channel.
+Use a **beta.9 or newer Windows collector** and **mod 2026.12.17.3**. If upgrading an older setup, update both using the installer with the game closed, then reload the world. Collector-only or mod-only upgrades are insufficient for the split-PC display channel. Beta.10 changes only the interface; an already-working beta.9 collector and current mod can stay running.
 
 - Include `[SHIPOS]` anywhere in the LCD panel's name.
 - Put `navigation` on the first line of its Custom Data. Existing `location` panels work too and automatically switch when a flight path is active.

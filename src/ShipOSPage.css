@@ -520,7 +520,7 @@
 
 .shipOsMapDrawerSummary {
   display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(260px, auto) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   min-height: 52px;
@@ -539,24 +539,9 @@
   color: #f1e2c6;
 }
 
-.shipOsMapDrawerTitle {
-  display: grid;
-  min-width: 0;
-  gap: 4px;
-}
-
-.shipOsMapDrawerTitle strong {
-  color: #f1e2c6;
-  font-family: "IBM Plex Mono", "Share Tech Mono", monospace;
-  font-size: clamp(13px, 1.05vw, 17px);
-  line-height: 1.05;
-  overflow-wrap: anywhere;
-  text-transform: uppercase;
-}
-
 .shipOsMapDrawerStatus {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
   margin: 0;
 }
@@ -4315,7 +4300,7 @@ body.shipOsFullscreenActive {
 
   .shipOsMapDrawerStatus {
     grid-column: 1 / -1;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .shipOsMapDrawerCue {
