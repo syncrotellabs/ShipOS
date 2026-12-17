@@ -1,14 +1,14 @@
 # ShipOS · local single-player beta
 
-A free, MIT-licensed companion for Space Engineers. **Telemetry** provides a live planetary map and concise readings; **Storytelling** keeps optional AI, campaigns, crew, contracts, finances, chronicle, communications, portraits, and ship records in a separate RP workspace.
+A free, MIT-licensed companion for Space Engineers. **Telemetry** provides a live map, saved GPS corridors, and two-object distance/ETA arcs. **Mission control** consolidates missions, hireable contacts, crew, supplies, records, and optional AI. See the [mission, crew, corridor, and cheat guide](docs/MISSION_CONTROL.md) for the beta.6 development build.
 
-No subscription, paid tier, cloud AI, or ship-control channel. ShipOS is local-first; an optional, explicitly enabled local comms bridge can exchange addressed chat with the bundled game mod, while an optional HTTPS telemetry relay lets the player view the gaming PC from the WordPress-authenticated hosted site. Storytelling is experimental fiction, not observed game state.
+No subscription, paid tier, or cloud AI. The private game bridge supports addressed chat and two explicitly approved single-player actions: spawning a hired AiEnabled helper and adding sandbox credits. It cannot control blocks, navigation, inventory, or saves. The hosted telemetry relay remains upload-only and cannot issue game actions. Plans and manual records are not observed game facts.
 
 The optional hosted build uses Echoboard HQ WordPress as its identity provider: members are read-only and WordPress administrators can edit hosted records and issue revocable telemetry-upload keys. It never receives WordPress passwords. Relay keys can upload telemetry only; they cannot read records or control the game. See [Hosted ShipOS deployment](docs/HOSTED_DEPLOYMENT.md).
 
 ## Windows installation
 
-Run `ShipOS-0.2.0-beta.5-Setup.exe` and choose **Install ShipOS**. Express setup verifies the PC, installs the application, private Node 24 runtime, helper/tray launcher, shortcuts, uninstaller, and telemetry mod; backs up and enables the mod in the most recently played local save; starts the helper with Windows; and opens ShipOS. Advanced options remain available. No administrator access is normally needed. Windows 10/11 x64 is the beta target. Setup is offline: it never downloads prerequisites or silently changes Windows Firewall. This build is **unsigned**; signing and a clean second-PC test remain release gates. See [REQUIREMENTS.md](REQUIREMENTS.md) before distributing it.
+Download `ShipOS-0.2.0-beta.6-Setup.exe` from the [hosted ShipOS app](https://shipos.echoboardhq.com/) (WordPress sign-in required) and choose **Install ShipOS**. Express setup verifies the PC, installs the application, private Node 24 runtime, helper/tray launcher, shortcuts, uninstaller, and telemetry mod; backs up and enables the mod in the most recently played local save; starts the helper with Windows; and opens ShipOS. For a two-computer setup, select **Gaming PC: connect to ShipOS running on my other computer** and paste the existing connection command once. This starts the bundled collector instead of another local app; upgrades remember the encrypted connection. Advanced options remain available. No administrator access is normally needed. Windows 10/11 x64 is the beta target. Setup is offline: it never downloads prerequisites or silently changes Windows Firewall. This build is **unsigned**; signing and a clean second-PC test remain release gates. See [REQUIREMENTS.md](REQUIREMENTS.md) before distributing it.
 
 No Mods-menu work is required for the most recently played local save. Express setup validates both save XML files, retains their originals under `%LOCALAPPDATA%\ShipOS\Data\save-backups`, and enables **ShipOSLocalTelemetry** only while the game is closed. If Space Engineers is running, exit and reopen it once; the helper finishes configuration after the game closes. Future local saves are prepared after their first session closes, ready for the next launch.
 
@@ -20,6 +20,10 @@ Launch the ShipOS shortcut. Its helmet tray menu provides telemetry, storytellin
 - Logs: `%LOCALAPPDATA%\ShipOS\Logs`
 
 Upgrades preserve data and retain the previous application directory for rollback. Uninstall removes the active application and shortcuts, not stories, backups, logs, the game mod, or retained previous versions. Remove those separately only if you no longer need them.
+
+## Linux desktop helper
+
+An existing Linux ShipOS host can use a helmet system-tray helper, a **ShipOS** application-menu shortcut, and graphical-login autostart. Run `node scripts/install-linux-helper.mjs` from the built checkout after setting up the per-user `shipos.service`. It preserves the current server, data, bridge keys and Ollama settings. See [Linux desktop setup](docs/LINUX_DESKTOP.md).
 
 ## iPad pairing
 
@@ -33,7 +37,9 @@ The service listens on loopback by default. Optional sharing binds only the sele
 
 The always-visible **Focus** dropdown lists Player first, then loaded friendly grids with `[ShipOS]` in their grid name. Use e.g. `[ShipOS] Mining Drone` in the game's grid Info tab, not a block/group name. Selection centers the map and displays that grid's readings; **Refocus** recenters after panning. Labels are enlarged with a minimum screen size for readability.
 
-Mod 2026.11.13.2 discovers grids every ten simulation seconds and samples every two. It also publishes the player's saved in-game GPS list as pinned, clickable map contacts. Actual owner/faction relations gate fleet eligibility; neutral/hostile/unowned grids cannot join by adding a tag or editing map IFF. Each separate subgrid needs its own tag. Only loaded grids report, with a nearest-128 beta limit. A lost selection falls back to Player. Detailed grid readings are separate from player telemetry; story/AI context and relative-velocity tables remain player-based. See the bundled mod README for measurement definitions.
+Mod 2026.12.15.1 discovers grids every ten simulation seconds and samples every two. It also publishes the player's saved in-game GPS list as pinned, clickable map contacts. Space Engineers' per-block ownership relationship now drives contact IFF before owner/faction fallback, improving hostile detection for unfactioned grids. Actual owner/faction relations gate fleet eligibility; neutral/hostile/unowned grids cannot join by adding a tag or editing map IFF. Each separate subgrid needs its own tag. Only loaded grids report, with a nearest-128 beta limit. A lost selection falls back to Player. Detailed grid readings are separate from player telemetry; story/AI context and relative-velocity tables remain player-based. See the bundled mod README for measurement definitions.
+
+Press **Numpad 5** or use **Non-player labels** above the map to cycle neutral, hostile, and unresolved grid labels on or off. Open a grid contact to pin its label through the global toggle or assign a persistent marker, label, and outer-sphere color—for example, separate colors for satellites and drones. The override also colors any existing defense/traffic sphere and range rings; **Use automatic color** restores their default colors. Color overrides are visual only and never change IFF filters, threat alarms, or envelope ranges.
 
 Owned or faction-friendly LCD text panels with `[SHIPOS]` in their panel name can read a command from Custom Data. Set the first line to `location` to display that panel's grid-origin XYZ coordinates, rounded to two decimal places and refreshed every two seconds. No programmable block is required.
 
@@ -47,7 +53,7 @@ AI is optional. Ollama may run on the gaming PC or another computer on the same 
 
 ## In-game ShipOS comms
 
-The bundled mod and local helper can exchange text through two bounded files in Space Engineers global storage. Enable **In-game ShipOS comms** in Configuration after selecting an Ollama model, reload the world with mod `2026.11.13.2` or newer, then type `/shipos status`, `/shipos <message>`, or `@ShipOS <message>` in game. Addressed commands are kept out of normal player chat. ShipOS supplies a small current-telemetry summary to Ollama and returns a plain-text reply under the `ShipOS` chat name.
+The bundled mod and local helper can exchange text through two bounded files in Space Engineers global storage. Enable **In-game ShipOS comms** in Configuration after selecting an Ollama model, reload the world with mod `2026.12.15.1` or newer, then type `/shipos status`, `/shipos <message>`, or `@ShipOS <message>` in game. Addressed commands are kept out of normal player chat. ShipOS supplies a small current-telemetry summary to Ollama and returns a plain-text reply under the `ShipOS` chat name.
 
 Proactive telemetry remarks are off by default and can be limited to at most once every 10, 20, or 30 minutes. The model may return `SILENT` when nothing merits an interruption. This local channel writes chat text only: it cannot steer, trigger blocks, move inventory, edit saves, or accept commands through the hosted relay.
 
@@ -73,7 +79,7 @@ Open `http://127.0.0.1:5174/`. The standalone service serves `dist/` and the loc
 powershell -NoProfile -File scripts/build-installer.ps1 -NodePath C:\trusted\node.exe -OutputDirectory C:\releases\ShipOS-beta
 ```
 
-The offline installer is built from `installer/Setup.cs` using the Windows .NET Framework compiler. The script produces a setup EXE, portable ZIP, and SHA-256 checksums, refusing to overwrite an existing release ZIP. `runtime/licenses` holds bundled dependency notices. No Space Engineers binaries are redistributed.
+Alternatively run `pnpm installer` with the .NET SDK and curl on Linux or Windows. It builds the local app and an offline Windows EXE from `installer/Setup.cs`, verifies the official bundled Node binary, and writes checksums and an input-source fingerprint to `.release/<version>/`. `pnpm build:hosted` stages verified installer downloads and refuses stale binaries. The PowerShell script above remains the Windows compiler/portable-ZIP workflow. `runtime/licenses` holds bundled dependency notices. No Space Engineers binaries are redistributed.
 
 See `docs/BETA_ACCEPTANCE.md` for verification and remaining release work. Optional legacy plugin/PB and old server sources are preserved under `integrations/` for reference, not shipped or connected by this beta.
 

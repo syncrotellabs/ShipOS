@@ -1,5 +1,10 @@
 import { usePersistentState, localApi } from './localState'
 import { RecordEditor } from './RecordEditor'
+import { MissionWorkspace } from './MissionWorkspace'
+import { buildMissionOpportunities, isHiredCrew } from './missions'
+import { MapPlanner, type MapPick } from './MapPlanner'
+import { cheatCredit, travelDistance, travelEstimate, type TravelPoint } from './travel'
+import { CheatSettings } from './CheatSettings'
 import { friendlyFleet, focusedTelemetry, fleetLabel, playerTrailPacket } from './fleet'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type Dispatch, type FormEvent, type SetStateAction, type ReactNode } from 'react'
 import * as THREE from 'three'
@@ -11,13 +16,22 @@ type ShipCoordinate = {
   y: number
   z: number
 }
+export type TravelCorridor = {
+  id: string
+  name: string
+  color: string
+  visible: boolean
+  points: { id: string; name: string; x: number; y: number; z: number }[]
+}
+export type MapMeasurement = { fromId: string; toId: string; fullSpeed: string; visible: boolean }
+type RangeArc = { from: ShipContact; to: ShipContact; label: string }
 
 type ShipVelocityVector = ShipCoordinate
 
 type ShipContactKind = 'body' | 'relay' | 'ship' | 'station' | 'gps' | 'asteroid' | 'radar' | 'signal' | 'waypoint' | 'custom'
 type ContactClassFilterId = 'bodies' | 'stations' | 'ships' | 'asteroids' | 'radar' | 'signals' | 'gpsWaypoints' | 'relays'
 type ContactIffFilterId = 'owned' | 'friendly' | 'neutral' | 'hostile' | 'unknown'
-type ContactVisibilityShortcutId = 'asteroids' | 'neutral' | 'hostile' | 'gpsWaypoints'
+type ContactVisibilityShortcutId = 'asteroids' | 'neutral' | 'hostile' | 'gpsWaypoints' | 'nonPlayerLabels'
 type ContactDispositionId = 'auto' | 'owned' | ContactIffFilterId
 type ContactDispositionOverride = Exclude<ContactDispositionId, 'auto'>
 type ContactSortKey = 'distance' | 'name' | 'kind' | 'iff' | 'faction' | 'source' | 'className' | 'status'
@@ -95,9 +109,17 @@ type ShipContact = ShipCoordinate & {
   surfaceGravity?: number
   sourceName?: string
   relationship?: string
+  relationshipSource?: string
+  hostileBlockCount?: number
+  ownedBlockCount?: number
+  friendlyBlockCount?: number
+  neutralBlockCount?: number
+  relationshipBlockCount?: number
+  ownerCount?: number
   contactSource?: string
   antennaName?: string
   faction?: string
+  colorOverride?: string
   manualName?: boolean
   manualRecord?: boolean
   telemetryManaged?: boolean
@@ -177,7 +199,7 @@ type EchoMailThread = {
   contactName?: string
 }
 
-type CrewMember = {
+export type CrewMember = {
   id: string
   name: string
   role: string
@@ -196,6 +218,10 @@ type CrewMember = {
   notes?: string
   hiredAt?: number
   portraitId?: string
+  employment?: 'available' | 'hired'
+  npcRole?: 'CREW' | 'REPAIR' | 'COMBAT' | 'SCAVENGER'
+  npcModel?: 'Default_Astronaut' | 'Default_Astronaut_Female'
+  suitColor?: string
 }
 
 type CrewFormDraft = {
@@ -226,7 +252,7 @@ type CargoItem = {
   bay: string
 }
 
-type JobRecord = {
+export type JobRecord = {
   id: string
   title: string
   client: string
@@ -238,6 +264,11 @@ type JobRecord = {
   due: string
   notes: string
   createdAt: number
+  destinationContactId?: string
+  motivation?: string
+  successCriteria?: string
+  sourceOpportunityId?: string
+  settledAt?: number
 }
 
 type PassengerFile = {
@@ -301,6 +332,7 @@ type TerrainScanSample = {
 }
 
 type TelemetryReading = {
+  crewSupport?: { protocol: number; ready: boolean; reason: string; creditsReady?: boolean }
   worldId?: string
   controlMode?: string
   protocol?: string
@@ -458,6 +490,13 @@ type TelemetryContactPacket = {
   color?: string
   notes?: string
   relationship?: string
+  relationshipSource?: string
+  hostileBlockCount?: number | string
+  ownedBlockCount?: number | string
+  friendlyBlockCount?: number | string
+  neutralBlockCount?: number | string
+  relationshipBlockCount?: number | string
+  ownerCount?: number | string
   contactSource?: string
   antennaName?: string
   faction?: string
@@ -813,48 +852,12 @@ type ShipOSPageProps = {
   readOnly?: boolean
   experience?: ShipOSExperience
   telemetrySource?: ShipOSTelemetrySource
+  telemetryLive?: boolean
 }
 
 
 
 
-
-const shipTabGroups: { id: string; label: string; tabs: { id: PrimaryShipTabId; label: string }[] }[] = [
-  {
-    id: 'command',
-    label: 'Command',
-    tabs: [
-      { id: 'captain', label: 'Overview & AI' },
-      { id: 'firstOfficer', label: 'Missions & people' },
-    ],
-  },
-  {
-    id: 'operations',
-    label: 'Operations',
-    tabs: [
-      { id: 'flight', label: 'Flight' },
-      { id: 'engineering', label: 'Engineering' },
-      { id: 'security', label: 'Security' },
-    ],
-  },
-  {
-    id: 'services',
-    label: 'Services',
-    tabs: [
-      { id: 'medical', label: 'Medical' },
-      { id: 'steward', label: 'Stewardship' },
-      { id: 'surveyAid', label: 'Survey & Aid' },
-    ],
-  },
-  {
-    id: 'records',
-    label: 'Records',
-    tabs: [
-      { id: 'chronicle', label: 'Chronicle' },
-      { id: 'metagame', label: 'Metagame' },
-    ],
-  },
-]
 
 const shipName = 'Engineer'
 const captainName = 'Local player'
@@ -862,8 +865,7 @@ const captainName = 'Local player'
 const holdingJobId = 'job-holding'
 
 
-const currentShipTime = 'Player-defined story time'
-const currentSoulsAboard = 1
+const currentShipTime = 'Player-defined mission time'
 
 
 
@@ -2600,7 +2602,8 @@ function findBestContactInText(contacts: ShipContact[], text: string) {
 }
 
 function findJobDestinationContact(contacts: ShipContact[], job: JobRecord) {
-  return findBestContactInText(contacts, job.destination)
+  return contacts.find(contact => contact.id === job.destinationContactId)
+    ?? findBestContactInText(contacts, job.destination)
     ?? findBestContactInText(contacts, job.route)
 }
 
@@ -3251,15 +3254,15 @@ function createDefaultCrewDraft(): CrewFormDraft {
     department: 'Flight',
     serviceNumber: '',
     billet: 'Flight Officer',
-    rateMonthly: '2500',
-    contractStatus: 'Active - two months paid upfront',
-    registryStanding: 'Good',
-    quarters: 'Private crew cabin',
-    shift: 'Alpha',
-    status: 'Ready for shipboard intake',
-    clearance: 'Flight',
+    rateMonthly: '0',
+    contractStatus: 'Available for hire',
+    registryStanding: 'Unverified',
+    quarters: 'Unassigned',
+    shift: 'Unassigned',
+    status: 'Available contact',
+    clearance: 'Candidate',
     medicalStatus: 'Intake needed',
-    credentials: 'Local flight accreditation, Long-haul transit clearance',
+    credentials: '',
     notes: '',
   }
 }
@@ -3291,6 +3294,7 @@ function crewMemberFromDraft(draft: CrewFormDraft, existing?: CrewMember): CrewM
   const role = draft.role.trim()
   const department = draft.department.trim() || departmentFromRole(role)
   return {
+    ...existing,
     id: existing?.id ?? `crew-${Date.now()}-${Math.round(Math.random() * 10000)}`,
     name: draft.name.trim(),
     role,
@@ -3343,6 +3347,8 @@ function jobDraftFromRecord(job: JobRecord): JobDraft {
 function jobRecordFromDraft(draft: JobDraft, existing?: JobRecord): JobRecord {
   const payout = Math.abs(Number(draft.payout))
   return {
+    ...existing,
+    destinationContactId: existing?.destination === draft.destination.trim() ? existing.destinationContactId : undefined,
     id: existing?.id ?? `job-${Date.now()}-${Math.round(Math.random() * 10000)}`,
     title: draft.title.trim(),
     client: draft.client.trim() || 'Unlisted client',
@@ -3663,9 +3669,30 @@ function originalNameForContact(contact: ShipContact) {
   return ''
 }
 
-function shouldShowContactLabel(contact: ShipContact, selected: boolean) {
-  if (contact.kind === 'asteroid' || isGenericSubgridContact(contact)) return false
-  if (selected) return true
+function isGridContact(contact: ShipContact) {
+  const source = contact.contactSource?.trim().toLowerCase() ?? ''
+  const classStatusText = [contact.className, contact.status].join(' ').toLowerCase()
+  return contact.kind === 'ship'
+    || contact.kind === 'station'
+    || contact.kind === 'radar'
+    || ['grid', 'antenna', 'beacon'].includes(source)
+    || /\b(grid|antenna contact|beacon contact|static grid|mobile grid)\b/.test(classStatusText)
+}
+
+function isNonPlayerGridContact(contact: ShipContact) {
+  return contact.id !== currentShipContactId && isGridContact(contact) && !isFriendlyContact(contact)
+}
+
+function shouldShowContactLabel(
+  contact: ShipContact,
+  selected: boolean,
+  nonPlayerGridLabelsVisible: boolean,
+  labelPinned: boolean,
+) {
+  if (contact.kind === 'asteroid') return false
+  if (selected || labelPinned) return true
+  if (isGenericSubgridContact(contact)) return false
+  if (isNonPlayerGridContact(contact)) return nonPlayerGridLabelsVisible
   if (isFriendlyContact(contact)) return true
   return ['gps', 'waypoint', 'signal', 'station', 'relay', 'custom'].includes(contact.kind)
 }
@@ -3677,6 +3704,12 @@ function contactManualDisposition(contact: ShipContact): ContactDispositionOverr
 function applyContactDispositionOverride(contact: ShipContact, disposition?: ContactDispositionOverride): ShipContact {
   if (!disposition) return contact
   return { ...contact, relationship: disposition, manualDisposition: disposition }
+}
+
+function applyContactColorOverride(contact: ShipContact, color?: string): ShipContact {
+  const normalized = color?.trim()
+  if (!normalized || !/^#[0-9a-f]{6}$/i.test(normalized)) return contact
+  return { ...contact, colorOverride: normalized }
 }
 
 function contactDispositionLabel(disposition: ContactDispositionId) {
@@ -3700,6 +3733,7 @@ function isHostileContact(contact: ShipContact) {
 }
 
 function displayColorForContact(contact: ShipContact) {
+  if (contact.colorOverride) return contact.colorOverride
   if (isHostileContact(contact)) return '#ff0000'
   const relationship = contact.relationship?.toLowerCase()
   if (relationship === 'friendly' || relationship === 'ally' || relationship === 'owned') return '#75d69d'
@@ -3767,7 +3801,7 @@ function isNeutralContact(contact: ShipContact) {
 function contactDefenseEnvelope(contact: ShipContact) {
   if (contact.id === currentShipContactId || isDefenseGridContact(contact)) {
     return {
-      color: '#3dff93',
+      color: contact.colorOverride || '#3dff93',
       label: '4 km point defense / 8 km extended defense',
       ranges: defenseEnvelopeRingsMeters,
     }
@@ -3776,7 +3810,7 @@ function contactDefenseEnvelope(contact: ShipContact) {
   if (isHostileContact(contact) || contact.kind === 'asteroid') return null
   if (isNeutralContact(contact)) {
     return {
-      color: '#f4f7f8',
+      color: contact.colorOverride || '#f4f7f8',
       label: '4 km neutral traffic envelope',
       ranges: contactEnvelopeRingsMeters,
     }
@@ -3879,6 +3913,7 @@ function contactSearchHaystack(contact: ShipContact) {
     contactDispositionLabel(contactIffFilterId(contact)),
     contactFactionName(contact),
     contact.relationship ?? '',
+    contact.relationshipSource ?? '',
     contact.contactSource ?? '',
     contact.antennaName ?? '',
     contact.className,
@@ -4053,6 +4088,7 @@ function contactsFromTelemetryPacket(packet: TelemetryPacket): ShipContact[] {
     const rangeMeters = coerceTelemetryNumber(rawContact.distanceMeters)
     const rawNotes = rawContact.notes?.trim()
     const relationship = rawContact.relationship?.trim()
+    const relationshipSource = rawContact.relationshipSource?.trim()
     const contactSource = rawContact.contactSource?.trim().toLowerCase()
     const antennaName = rawContact.antennaName?.trim()
     const faction = normalizeFactionName(rawContact.factionName)
@@ -4093,6 +4129,22 @@ function contactsFromTelemetryPacket(packet: TelemetryPacket): ShipContact[] {
     if (surfaceGravity !== undefined) contact.surfaceGravity = surfaceGravity
     if (rawName) contact.sourceName = rawName
     if (relationship) contact.relationship = relationship
+    if (relationshipSource) contact.relationshipSource = relationshipSource
+    const relationshipCounts: Array<[
+      keyof Pick<ShipContact, 'hostileBlockCount' | 'ownedBlockCount' | 'friendlyBlockCount' | 'neutralBlockCount' | 'relationshipBlockCount' | 'ownerCount'>,
+      number | string | undefined,
+    ]> = [
+      ['hostileBlockCount', rawContact.hostileBlockCount],
+      ['ownedBlockCount', rawContact.ownedBlockCount],
+      ['friendlyBlockCount', rawContact.friendlyBlockCount],
+      ['neutralBlockCount', rawContact.neutralBlockCount],
+      ['relationshipBlockCount', rawContact.relationshipBlockCount],
+      ['ownerCount', rawContact.ownerCount],
+    ]
+    relationshipCounts.forEach(([key, rawValue]) => {
+      const value = coerceTelemetryNumber(rawValue)
+      if (value !== undefined) contact[key] = value
+    })
     if (contactSource) contact.contactSource = contactSource
     if (antennaName) contact.antennaName = antennaName
     if (faction) contact.faction = faction
@@ -5035,6 +5087,8 @@ function ShipSystemMap({
   currentPosition,
   currentShipContact,
   flightRoutes,
+  travelCorridors,
+  rangeArc,
   focusContactId,
   focusRequestId,
   projectedContact,
@@ -5042,6 +5096,8 @@ function ShipSystemMap({
   bodyScaleMode,
   cameraMode,
   attitudeTelemetry,
+  nonPlayerGridLabelsVisible,
+  pinnedContactLabels,
   onSelectContact,
   telemetryTrail,
 }: {
@@ -5051,6 +5107,8 @@ function ShipSystemMap({
   currentPosition: ShipCoordinate
   currentShipContact: ShipContact
   flightRoutes: FlightRoutePlan[]
+  travelCorridors: TravelCorridor[]
+  rangeArc: RangeArc | null
   focusContactId: string
   focusRequestId: number
   projectedContact: ShipContact | null
@@ -5058,6 +5116,8 @@ function ShipSystemMap({
   bodyScaleMode: BodyScaleMode
   cameraMode: MapCameraMode
   attitudeTelemetry: TelemetryPacket | null
+  nonPlayerGridLabelsVisible: boolean
+  pinnedContactLabels: Record<string, boolean>
   onSelectContact: (id: string) => void
   telemetryTrail: TelemetrySample[]
 }) {
@@ -5072,6 +5132,8 @@ function ShipSystemMap({
   const focusedRequestRef = useRef(0)
   const cameraModeRef = useRef<MapCameraMode>('overhead')
   const overheadCameraRef = useRef<{ position: THREE.Vector3; target: THREE.Vector3 } | null>(null)
+  const onSelectContactRef = useRef(onSelectContact)
+  onSelectContactRef.current = onSelectContact
 
   useEffect(() => {
     const mount = mountRef.current
@@ -5185,7 +5247,7 @@ function ShipSystemMap({
       const intersections = raycaster.intersectObjects(markerGroup.children, false)
       const contactId = intersections.find((item) => typeof item.object.userData.contactId === 'string')?.object.userData.contactId
       if (typeof contactId === 'string') {
-        onSelectContact(contactId)
+        onSelectContactRef.current(contactId)
       }
     }
     renderer.domElement.addEventListener('pointerdown', handlePointerDown)
@@ -5208,7 +5270,7 @@ function ShipSystemMap({
       mount.removeChild(renderer.domElement)
       scene.clear()
     }
-  }, [onSelectContact])
+  }, [])
 
   useEffect(() => {
     const markerGroup = markerGroupRef.current
@@ -5410,7 +5472,7 @@ function ShipSystemMap({
     disableMapPicking(shipOuterGlow)
     markerGroup.add(shipOuterGlow)
 
-    addDefenseEnvelope(markerGroup, new THREE.Vector3(0, 0, 0), mapProjection.scale, shipSelected)
+    addDefenseEnvelope(markerGroup, new THREE.Vector3(0, 0, 0), mapProjection.scale, shipSelected, currentShipContact.colorOverride)
 
     const shipRing = new THREE.LineLoop(
       new THREE.BufferGeometry().setFromPoints(Array.from({ length: 72 }, (_, index) => {
@@ -5482,6 +5544,35 @@ function ShipSystemMap({
       markerGroup.add(route)
     })
 
+    travelCorridors.filter(corridor => corridor.visible && corridor.points.length > 1).forEach(corridor => {
+      const points = corridor.points.map(point => contactPosition(point, currentPosition, mapProjection.scale))
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: corridor.color, transparent: true, opacity: 0.9 }))
+      line.renderOrder = 6
+      disableMapPicking(line)
+      markerGroup.add(line)
+      const label = createBodyLabel(corridor.name, corridor.color, false)
+      label.position.copy(points[Math.floor(points.length / 2)]).add(new THREE.Vector3(0, 1.5, 0))
+      setMapLabelScale(label, 8.6, 2.2, 0.3, 1)
+      markerGroup.add(disableMapPicking(label))
+    })
+    if (rangeArc && rangeArc.from.id !== rangeArc.to.id) {
+      const from = displayContactPosition(rangeArc.from, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+      const to = displayContactPosition(rangeArc.to, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+      const midpoint = from.clone().lerp(to, 0.5)
+      const sideways = new THREE.Vector3().subVectors(to, from).cross(new THREE.Vector3(0, 1, 0))
+      if (sideways.lengthSq() < 0.001) sideways.set(1, 0, 0)
+      midpoint.addScaledVector(sideways.normalize(), Math.max(2, from.distanceTo(to) * 0.22))
+      midpoint.y += Math.max(1, from.distanceTo(to) * 0.08)
+      const curve = new THREE.QuadraticBezierCurve3(from, midpoint, to)
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(curve.getPoints(64)), new THREE.LineDashedMaterial({ color: '#ffd787', dashSize: 1.2, gapSize: 0.6, depthTest: false, transparent: true, opacity: 0.95 }))
+      line.computeLineDistances()
+      line.renderOrder = 7
+      markerGroup.add(disableMapPicking(line))
+      const label = createBodyLabel(rangeArc.label, '#ffd787', true)
+      label.position.copy(curve.getPoint(0.5)).add(new THREE.Vector3(0, 1.5, 0))
+      setMapLabelScale(label, 8.6, 2.4, 0.3, 1)
+      markerGroup.add(disableMapPicking(label))
+    }
     if (projectedContact && projectedContact.id !== currentShipContact.id) {
       const projectedPosition = displayContactPosition(projectedContact, currentPosition, mapProjection, systemBodies, bodyScaleMode)
       const routeGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.16, 0), projectedPosition.clone().setY(projectedPosition.y + 0.16)])
@@ -5586,7 +5677,7 @@ function ShipSystemMap({
         markerGroup.add(label)
       }
 
-      if (contact.kind !== 'body' && shouldShowContactLabel(contact, isSelected)) {
+      if (contact.kind !== 'body' && shouldShowContactLabel(contact, isSelected, nonPlayerGridLabelsVisible, Boolean(pinnedContactLabels[contact.id]))) {
         const label = createBodyLabel(mapLabelForContact(contact), contactColor, isSelected)
         if (contact.kind === 'gps') {
           setMapLabelScale(label, isSelected ? 7.2 : 5.4, isSelected ? 1.78 : 1.34, 0.22, 0.92)
@@ -5616,7 +5707,7 @@ function ShipSystemMap({
       hitArea.userData.contactId = contact.id
       markerGroup.add(hitArea)
     })
-  }, [attitudeTelemetry, bodyScaleMode, cameraMode, contacts, currentPosition, currentShipContact, encounterMemory, flightRoutes, focusContactId, focusRequestId, projectedContact, selectedContactId, systemBodies, telemetryTrail])
+  }, [attitudeTelemetry, bodyScaleMode, cameraMode, contacts, currentPosition, currentShipContact, encounterMemory, flightRoutes, travelCorridors, rangeArc, focusContactId, focusRequestId, nonPlayerGridLabelsVisible, pinnedContactLabels, projectedContact, selectedContactId, systemBodies, telemetryTrail])
 
   return (
     <div
@@ -5871,15 +5962,18 @@ export function ShipOSPage({
   worldId,
   readOnly = false,
   telemetrySource = 'local',
+  telemetryLive = false,
 }: ShipOSPageProps) {
   const isNavigationExperience = experience === 'navigation'
   const isHostedTelemetry = telemetrySource === 'hosted'
   const [missionState] = usePersistentState<{ title: string; goal: string; startedAt: string }>('shipos-mission', { title: '', goal: '', startedAt: '' })
   const currentVoyageLabel = missionState.title || 'Star System · planetary start'
   const currentOperationalStatus = missionState.startedAt ? 'Player-authored mission active' : 'No mission started'
-  const [activeTab, setActiveTab] = useState<ShipTabId>(isNavigationExperience ? 'navigation' : 'captain')
+  const [activeTab, setLegacyActiveTab] = useState<ShipTabId>(isNavigationExperience ? 'navigation' : 'captain')
+  const [requestedTool, setRequestedTool] = useState<{ id: ShipTabId; sequence: number } | null>(null)
+  const setActiveTab = useCallback((id: ShipTabId) => { setLegacyActiveTab(id); setRequestedTool(current => ({ id, sequence: (current?.sequence || 0) + 1 })) }, [])
   const [mapDrawerOpen, setMapDrawerOpen] = useState(isNavigationExperience)
-  useEffect(() => { setActiveTab(isNavigationExperience ? 'navigation' : 'captain'); setMapDrawerOpen(isNavigationExperience) }, [isNavigationExperience])
+  useEffect(() => { setLegacyActiveTab(isNavigationExperience ? 'navigation' : 'captain'); setRequestedTool(null); setMapDrawerOpen(isNavigationExperience) }, [isNavigationExperience])
   useEffect(() => {
     const listener = (event: Event) => setStateSyncStatus((event as CustomEvent<string>).detail)
     window.addEventListener('shipos:sync-status', listener)
@@ -5928,11 +6022,14 @@ export function ShipOSPage({
   const [contactSortState, setContactSortState] = usePersistentState<ContactSortState>('shipos-contact-sort', defaultContactSortState)
   const [contactDesignations, setContactDesignations] = usePersistentState<Record<string, ContactDispositionOverride>>('shipos-contact-designations', {})
   const [contactFactionAssignments, setContactFactionAssignments] = usePersistentState<Record<string, string>>('shipos-contact-factions', {})
+  const [nonPlayerGridLabelsVisible, setNonPlayerGridLabelsVisible] = usePersistentState<boolean>('shipos-non-player-grid-labels-visible', true)
+  const [pinnedContactLabels, setPinnedContactLabels] = usePersistentState<Record<string, boolean>>('shipos-pinned-contact-labels', {})
+  const [contactColorOverrides, setContactColorOverrides] = usePersistentState<Record<string, string>>('shipos-contact-color-overrides', {})
   const [bodyScaleMode, setBodyScaleMode] = usePersistentState<BodyScaleMode>('shipos-body-scale-mode', 'true-scale')
   const [displayPreferences, setDisplayPreferences] = usePersistentState<ShipOsDisplayPreferences>('shipos-display-preferences', defaultShipOsDisplayPreferences)
   const [shipOsAiModels, setShipOsAiModels] = useState<ShipOsAiModelOption[]>([])
   const [shipOsAiModelKey, setShipOsAiModelKey] = usePersistentState<string>('shipos-ai-model', '')
-  const [shipOsAiPrompt, setShipOsAiPrompt] = useState('Help me begin a Star System survival story from my current surface position. Separate observed telemetry from optional fiction. Suggest three small goals without inventing an established crew, ship, wealth, or mission.')
+  const [shipOsAiPrompt, setShipOsAiPrompt] = useState('What can I do next and why should I care? Suggest three useful missions from the known destinations, current ship needs, open jobs, and contacts. Distinguish confirmed readings, player records, and suggestions.')
   const [shipOsAiReply, setShipOsAiReply] = useState('')
   const [shipOsAiError, setShipOsAiError] = useState('')
   const [shipOsAiBusy, setShipOsAiBusy] = useState(false)
@@ -5940,6 +6037,10 @@ export function ShipOSPage({
 
 
   const [selectedContactId, setSelectedContactId] = useState<string | null>(null)
+  const [travelCorridors, setTravelCorridors] = usePersistentState<TravelCorridor[]>('shipos-travel-corridors', [])
+  const [mapMeasurement, setMapMeasurement] = usePersistentState<MapMeasurement>('shipos-map-measurement', { fromId: '', toId: '', fullSpeed: '100', visible: true })
+  const [corridorDraft, setCorridorDraft] = useState<TravelPoint[]>([])
+  const [mapPick, setMapPick] = useState<MapPick>(null)
   const [mapFocusContactId, setMapFocusContactId] = useState(currentShipContactId)
   const [mapFocusRequest, setMapFocusRequest] = useState(0)
   const [telemetryFocusId, setTelemetryFocusId] = useState(currentShipContactId)
@@ -6010,6 +6111,7 @@ export function ShipOSPage({
   const personnelFileModalRef = useRef<HTMLElement | null>(null)
   const personnelFileReturnFocusRef = useRef<HTMLElement | null>(null)
   const pollTelemetryBridgeRef = useRef<(options?: { silent?: boolean }) => Promise<unknown>>(async () => undefined)
+  const telemetryPollBusyRef = useRef(false)
 
   const displayFontSize = Math.min(18, Math.max(10, Number(displayPreferences.fontSize) || defaultShipOsDisplayPreferences.fontSize))
   const displayFontFace = shipOsFontFaceOptions.find((option) => option.id === displayPreferences.fontFace) ?? shipOsFontFaceOptions[0]
@@ -6067,8 +6169,10 @@ export function ShipOSPage({
     }))
     return dedupeGpsContacts([...contacts
       .map((contact) => applyContactDispositionOverride(contact, contactDesignations[contact.id]))
-      .map((contact) => applyContactFactionAssignment(contact, contactFactionAssignments[contact.id])), ...fleetContacts])
-  }, [calibratedStarSystemBodies, contactDesignations, contactFactionAssignments, customContacts, liveTelemetryContacts, savedTelemetryContactOverrides, fleet, fleetContactIds, lastTelemetryPacket?.stamp])
+      .map((contact) => applyContactFactionAssignment(contact, contactFactionAssignments[contact.id]))
+      .map((contact) => applyContactColorOverride(contact, contactColorOverrides[contact.id])),
+    ...fleetContacts.map((contact) => applyContactColorOverride(contact, contactColorOverrides[contact.id]))])
+  }, [calibratedStarSystemBodies, contactColorOverrides, contactDesignations, contactFactionAssignments, customContacts, liveTelemetryContacts, savedTelemetryContactOverrides, fleet, fleetContactIds, lastTelemetryPacket?.stamp])
   const contactFactionOptions = useMemo(
     () => createContactFactionOptions(allContacts, metagameRecords, directoryEntities),
     [allContacts, directoryEntities, metagameRecords],
@@ -6104,7 +6208,7 @@ export function ShipOSPage({
       .filter((location) => !savedIds.has(location.id))
     return [...calibratedSaved, ...derived].sort((left, right) => left.name.localeCompare(right.name))
   }, [allContacts, calibratedStarSystemBodies, savedLocationRecords])
-  const currentShipContact = useMemo<ShipContact>(() => ({
+  const currentShipContact = useMemo<ShipContact>(() => applyContactColorOverride({
     id: currentShipContactId,
     name: lastTelemetryPacket?.ship || shipName,
     className: 'Current ship position',
@@ -6122,8 +6226,17 @@ export function ShipOSPage({
     velocityY: lastTelemetryPacket?.velocityY,
     velocityZ: lastTelemetryPacket?.velocityZ,
     speed: lastTelemetryPacket?.speed,
-  }), [currentPosition, lastTelemetryPacket])
+  }, contactColorOverrides[currentShipContactId]), [contactColorOverrides, currentPosition, lastTelemetryPacket])
   const normalizedCrewMembers = useMemo(() => crewMembers.map(normalizeCrewMember), [crewMembers])
+  const plannerPoints = useMemo(() => [currentShipContact, ...allContacts.filter(contact => contact.id !== currentShipContact.id)], [currentShipContact, allContacts])
+  const rangeArc = useMemo<RangeArc | null>(() => {
+    const from = plannerPoints.find(point => point.id === mapMeasurement.fromId)
+    const to = plannerPoints.find(point => point.id === mapMeasurement.toId)
+    if (!mapMeasurement.visible || !from || !to) return null
+    const meters = travelDistance([from, to])
+    return { from, to, label: `${(meters / 1000).toFixed(2)} km · ${travelEstimate(meters, Number(mapMeasurement.fullSpeed))} @ ${mapMeasurement.fullSpeed} m/s` }
+  }, [plannerPoints, mapMeasurement])
+  const plottedCorridors = useMemo(() => corridorDraft.length > 1 ? [...travelCorridors, { id: 'draft', name: 'Unsaved corridor', color: '#ffffff', visible: true, points: corridorDraft }] : travelCorridors, [travelCorridors, corridorDraft])
   const sortedJobRecords = useMemo(() => [...jobRecords].sort((left, right) => {
     if (left.id === holdingJobId) return 1
     if (right.id === holdingJobId) return -1
@@ -6165,6 +6278,11 @@ export function ShipOSPage({
   const selectedInferredIff = selectedContact ? contactIffFilterId(selectedContact) : 'unknown'
   const selectedManualFaction = selectedContact ? normalizeFactionName(contactFactionAssignments[selectedContact.id]) : ''
   const selectedFactionName = selectedContact ? contactFactionName(selectedContact) : ''
+  const selectedCanPinLabel = Boolean(selectedContact && isNonPlayerGridContact(selectedContact))
+  const selectedLabelPinned = Boolean(selectedContact && pinnedContactLabels[selectedContact.id])
+  const selectedContactColor = selectedContact
+    ? contactColorOverrides[selectedContact.id] || displayColorForContact({ ...selectedContact, colorOverride: undefined })
+    : '#7de8d2'
   const selectedContactImages = useMemo(() => selectedContact
     ? contactImages.filter((image) => image.contactId === selectedContact.id).sort((left, right) => right.createdAt - left.createdAt)
     : [], [contactImages, selectedContact])
@@ -6185,10 +6303,11 @@ export function ShipOSPage({
   )
   const cargoMass = cargoItems.reduce((total, item) => total + item.mass, 0)
   const awaitingResponses = waves.filter((wave) => wave.status === 'awaiting-response').length
-  const personnelPayroll = normalizedCrewMembers.reduce((total, member) => total + (member.rateMonthly || 0), 0)
-  const activePersonnel = normalizedCrewMembers.filter((member) => !['Applicant', 'Candidate'].includes(member.clearance)).length
+  const personnelPayroll = normalizedCrewMembers.filter(isHiredCrew).reduce((total, member) => total + (member.rateMonthly || 0), 0)
+  const activePersonnel = normalizedCrewMembers.filter(isHiredCrew).length
   const recruitingPersonnel = normalizedCrewMembers.length - activePersonnel
   const activePassengerFiles = passengerFiles.filter((file) => !['Delivered', 'Declined'].includes(file.status)).length
+  const currentSoulsAboard = 1 + activePersonnel + activePassengerFiles
   const flaggedPassengerFiles = passengerFiles.filter((file) => file.status === 'Flagged' || file.risk.toLowerCase().includes('high')).length
   const passengerRevenue = passengerFiles.reduce((total, file) => total + file.fare, 0)
   const bankMonthEntries = useMemo(() => bankEntries.filter((entry) => entry.date.startsWith(bankMonth)), [bankEntries, bankMonth])
@@ -6204,6 +6323,7 @@ export function ShipOSPage({
   const cruiseSpeed = Math.max(1, Number(navigationPlan.cruiseSpeed) || 95)
   const routeEta = formatDurationFromSeconds(routeDistance / cruiseSpeed)
   const telemetryAlerts = useMemo(() => buildTelemetryAlerts(lastTelemetryPacket, telemetryHistory), [lastTelemetryPacket, telemetryHistory])
+  const missionOpportunities = buildMissionOpportunities({ stamp: lastTelemetryPacket?.stamp, position: currentPosition, contacts: allContacts, jobs: jobRecords, crew: normalizedCrewMembers, alerts: telemetryAlerts, supplies: storesRecords })
   const alarmFlightDirector = useMemo(
     () => flightDirectorReading(lastTelemetryPacket, currentPosition, calibratedStarSystemBodies),
     [calibratedStarSystemBodies, currentPosition, lastTelemetryPacket],
@@ -6331,7 +6451,10 @@ export function ShipOSPage({
     return Array.from(departments.entries()).sort(([left], [right]) => left.localeCompare(right))
   }, [normalizedCrewMembers])
   const latestBlueprint = blueprintSnapshots[0] ?? null
-  const bridgePollSeconds = normalizeBridgePollSeconds(bridgeConfig.pollSeconds)
+  const bridgePollSeconds = isHostedTelemetry ? 2 : normalizeBridgePollSeconds(bridgeConfig.pollSeconds)
+  const telemetryAutoPoll = isHostedTelemetry || Boolean(bridgeConfig.autoPoll)
+  const hostedMapLive = isHostedTelemetry && telemetryLive && !bridgeError
+    && (telemetryPacketAge(lastTelemetryPacket?.stamp) ?? Infinity) < 30_000
   const displayedShipSystemRows = useMemo(() => {
         if (!lastTelemetryPacket) return shipSystemRows
         return ([['Battery charge','batteryPercent'],['Hydrogen reserve','hydrogenPercent'],['Oxygen reserve','oxygenPercent'],['Jump charge','jumpPercent'],['Cargo volume','cargoPercent']] as const)
@@ -6564,11 +6687,13 @@ export function ShipOSPage({
 
 
   const pollTelemetryBridge = async (options: { silent?: boolean } = {}) => {
+    if (telemetryPollBusyRef.current) return
     const endpoint = bridgeConfig.endpoint.trim()
     if (!endpoint) {
       setBridgeError('Bridge endpoint is empty.')
       return
     }
+    telemetryPollBusyRef.current = true
     setBridgeError('')
     setBridgeConfig((current) => ({ ...current, status: options.silent ? current.status : 'Polling bridge...', lastAttemptAt: Date.now() }))
     try {
@@ -6597,6 +6722,8 @@ export function ShipOSPage({
         lastAttemptAt: Date.now(),
         consecutiveFailures: (current.consecutiveFailures ?? 0) + 1,
       }))
+    } finally {
+      telemetryPollBusyRef.current = false
     }
   }
 
@@ -6655,13 +6782,20 @@ export function ShipOSPage({
   }, [isHostedTelemetry, isNavigationExperience, bridgeConfig.autoPoll, setBridgeConfig])
 
   useEffect(() => {
-    if (!bridgeConfig.autoPoll) return
+    if (!telemetryAutoPoll) return
     void pollTelemetryBridgeRef.current({ silent: true })
+    const resume = () => { if (document.visibilityState === 'visible') void pollTelemetryBridgeRef.current({ silent: true }) }
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('online', resume)
     const timer = window.setInterval(() => {
       void pollTelemetryBridgeRef.current({ silent: true })
     }, bridgePollSeconds * 1000)
-    return () => window.clearInterval(timer)
-  }, [bridgeConfig.autoPoll, bridgeConfig.endpoint, bridgePollSeconds])
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('online', resume)
+    }
+  }, [telemetryAutoPoll, bridgeConfig.endpoint, bridgePollSeconds])
 
   const setNavigationDestination = (contact: ShipContact) => {
     setNavigationPlan((current) => ({ ...current, destinationId: contact.id }))
@@ -6734,22 +6868,10 @@ export function ShipOSPage({
     const contact = findJobDestinationContact(allContacts, job)
     if (contact) {
       setNavigationDestination(contact)
+      setFocusNotice(`Navigation target: ${contact.name}. Open Telemetry to view the route.`)
       return
     }
-    const point: ShipContact = {
-      id: `custom-job-${Date.now()}-${Math.round(Math.random() * 10000)}`,
-      name: job.destination || job.title,
-      className: 'Job Destination',
-      kind: 'custom',
-      x: currentPosition.x,
-      y: currentPosition.y,
-      z: currentPosition.z,
-      status: 'Needs exact GPS',
-      color: '#f6b94d',
-      notes: `Created from job packet ${job.title}. Update this point with exact GPS when known.`,
-    }
-    setCustomContacts((current) => [point, ...current])
-    setNavigationDestination(point)
+    setFocusNotice(`No known GPS for ${job.destination || job.title}. Add an exact map location before setting a route.`)
   }
 
   const advanceJobStatus = (job: JobRecord, status: JobRecord['status']) => {
@@ -6758,6 +6880,7 @@ export function ShipOSPage({
   }
 
   const settleJobToBank = (job: JobRecord) => {
+    if (jobRecords.find(item => item.id === job.id)?.settledAt) return
     const passengers = passengerFiles.filter((file) => file.jobId === job.id)
     const fareTotal = passengers.reduce((total, file) => total + file.fare, 0)
     const total = job.payout + fareTotal
@@ -6773,7 +6896,7 @@ export function ShipOSPage({
       notes: `${job.title}: ${formatCredits(job.payout)} contract payout plus ${formatCredits(fareTotal)} passenger fares.`,
     }
     setBankEntries((current) => [entry, ...current])
-    setJobRecords((current) => current.map((item) => item.id === job.id ? { ...item, status: 'Complete' } : item))
+    setJobRecords((current) => current.map((item) => item.id === job.id ? { ...item, status: 'Complete', settledAt: Date.now() } : item))
     setPassengerFiles((current) => current.map((file) => file.jobId === job.id ? { ...file, status: 'Delivered' } : file))
     appendLog('BANK', `Settled ${job.title} into operating bank for ${formatCredits(total)}.`)
   }
@@ -6832,11 +6955,22 @@ export function ShipOSPage({
   }
 
   const handleSelectContact = useCallback((id: string) => {
+    if (mapPick && !readOnly) {
+      if (mapPick === 'corridor') {
+        const point = plannerPoints.find(item => item.id === id)
+        if (!point || point.kind !== 'gps') { setFocusNotice('Select a GPS crosshair to add a corridor waypoint.'); return }
+        setCorridorDraft(current => current.length < 64 && current.at(-1)?.id !== id ? [...current, { id, name: point.name, x: point.x, y: point.y, z: point.z }] : current)
+      } else {
+        setMapMeasurement(current => ({ ...current, [mapPick === 'from' ? 'fromId' : 'toId']: id, visible: true }))
+        setMapPick(null)
+      }
+      return
+    }
     contactModalReturnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setSelectedContactId(id)
     setMapFocusContactId(id)
     setMapFocusRequest((current) => current + 1)
-  }, [])
+  }, [mapPick, plannerPoints, readOnly, setMapMeasurement])
 
   const focusplayerOnMap = useCallback(() => {
     setTelemetryFocusId(currentShipContactId)
@@ -6998,6 +7132,10 @@ export function ShipOSPage({
   }, [contactFactionOptions, setContactFilters])
 
   const toggleContactVisibilityShortcut = useCallback((id: ContactVisibilityShortcutId) => {
+    if (id === 'nonPlayerLabels') {
+      setNonPlayerGridLabelsVisible((current) => !current)
+      return
+    }
     setContactFilters((current) => {
       const normalized = normalizeContactFilters(current, contactFactionOptions.map((option) => option.id))
       if (id === 'neutral' || id === 'hostile') {
@@ -7011,7 +7149,7 @@ export function ShipOSPage({
         classes: { ...normalized.classes, [id]: !normalized.classes[id] },
       }
     })
-  }, [contactFactionOptions, setContactFilters])
+  }, [contactFactionOptions, setContactFilters, setNonPlayerGridLabelsVisible])
 
   useEffect(() => {
     const shortcuts: Partial<Record<string, ContactVisibilityShortcutId>> = {
@@ -7019,6 +7157,7 @@ export function ShipOSPage({
       Numpad8: 'neutral',
       Numpad7: 'hostile',
       Numpad6: 'gpsWaypoints',
+      Numpad5: 'nonPlayerLabels',
     }
     const handleVisibilityShortcut = (event: KeyboardEvent) => {
       if (event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
@@ -7273,6 +7412,16 @@ export function ShipOSPage({
       return next
     })
     setContactFactionAssignments((current) => {
+      const next = { ...current }
+      delete next[selectedContact.id]
+      return next
+    })
+    setPinnedContactLabels((current) => {
+      const next = { ...current }
+      delete next[selectedContact.id]
+      return next
+    })
+    setContactColorOverrides((current) => {
       const next = { ...current }
       delete next[selectedContact.id]
       return next
@@ -7793,9 +7942,17 @@ export function ShipOSPage({
   }
 
   const applyPortraitToCrewIntake = (portrait: GeneratedPortrait) => {
-    setCrewDraft((current) => ({ ...current, portraitId: portrait.id }))
-    setActiveTab('firstOfficer')
-    appendLog('METAGAME', `Assigned ${portrait.name} to the new hire portrait field.`)
+    const id = `crew-${portrait.id}`
+    setCrewMembers(current => current.some(member => member.id === id) ? current : [...current, { id, name: portrait.name, role: 'Unassigned specialty', shift: 'Unassigned', status: 'Available for hire', clearance: 'Candidate', employment: 'available', rateMonthly: 0, credentials: [], notes: portrait.notes, portraitId: portrait.id, npcRole: 'CREW', npcModel: 'Default_Astronaut', suitColor: portrait.uniformColor }])
+    setActiveTab('crew')
+    appendLog('CONTACTS', `Opened hireable contact from portrait ${portrait.name}. Game model and behavior can be edited in Contacts & crew.`)
+  }
+
+  const makeProfileHireable = (record: MetagameRecord) => {
+    const id = `crew-${record.id}`
+    setCrewMembers(current => current.some(member => member.id === id) ? current : [...current, { id, name: record.name, role: 'Unassigned specialty', shift: 'Unassigned', status: 'Available for hire', clearance: 'Candidate', employment: 'available', rateMonthly: 0, credentials: [], notes: record.notes, npcRole: 'CREW', npcModel: 'Default_Astronaut', suitColor: '#75d69d' }])
+    setActiveTab('crew')
+    appendLog('CONTACTS', `Opened hireable contact from character profile ${record.name}.`)
   }
 
   const applyPortraitToPassengerIntake = (portrait: GeneratedPortrait) => {
@@ -8058,11 +8215,11 @@ export function ShipOSPage({
           </section>
 
           <section className="shipOsPanel shipOsBridgeConsole shipOsTelemetryBridge">
-            <header><span>Local telemetry reader</span><strong>{bridgeConfig.status}</strong></header>
+            <header><span>{isHostedTelemetry ? 'Live website broadcast' : 'Local telemetry reader'}</span><strong>{bridgeConfig.status}</strong></header>
             <div className="shipOsBridgeEndpointRow">
               <label><span>Bridge Endpoint</span><input value={defaultBridgeEndpoint} readOnly /></label>
-              <label className="shipOsCheckRow"><input type="checkbox" checked={Boolean(bridgeConfig.autoPoll)} onChange={(event) => setBridgeConfig((current) => ({ ...current, autoPoll: event.target.checked }))} /><span>Auto poll</span></label>
-              <label><span>Seconds</span><input type="number" min="2" max="120" value={bridgePollSeconds} onChange={(event) => setBridgeConfig((current) => ({ ...current, pollSeconds: normalizeBridgePollSeconds(Number(event.target.value)) }))} /></label>
+              <label className="shipOsCheckRow"><input type="checkbox" checked={telemetryAutoPoll} disabled={isHostedTelemetry} onChange={(event) => setBridgeConfig((current) => ({ ...current, autoPoll: event.target.checked }))} /><span>Auto poll</span></label>
+              <label><span>Seconds</span><input type="number" min="2" max="120" value={bridgePollSeconds} disabled={isHostedTelemetry} onChange={(event) => setBridgeConfig((current) => ({ ...current, pollSeconds: normalizeBridgePollSeconds(Number(event.target.value)) }))} /></label>
             </div>
             <div className="shipOsActionRow">
               <button type="button" onClick={() => pollTelemetryBridge()}>Poll once</button>
@@ -8316,7 +8473,7 @@ export function ShipOSPage({
               <div><dt>ETA</dt><dd>{navigationPlan.destinationId ? routeEta : '—'}</dd></div>
               <div><dt>Current Job</dt><dd>{activeJobs[0]?.title ?? 'No active contract'}</dd></div>
               <div><dt>Operational Status</dt><dd>{telemetryAlerts.length ? `${currentOperationalStatus}; ${telemetryAlerts.length} telemetry alert${telemetryAlerts.length === 1 ? '' : 's'}` : currentOperationalStatus}</dd></div>
-              <div><dt>Souls Aboard</dt><dd>{currentSoulsAboard} / {activePersonnel} crew / {activePassengerFiles} passengers</dd></div>
+              <div><dt>Recorded complement</dt><dd>{currentSoulsAboard} / {activePersonnel} crew / {activePassengerFiles} passengers</dd></div>
               <div><dt>Operating Bank</dt><dd>{formatCredits(operatingBalance)}</dd></div>
               <div><dt>Crew</dt><dd>{activePersonnel} active / {recruitingPersonnel} pipeline</dd></div>
               <div><dt>Open Commitments</dt><dd>{openCommitments.length}</dd></div>
@@ -8362,8 +8519,8 @@ export function ShipOSPage({
           </details>
 
           <details className="shipOsPanel shipOsCaptainDrawer shipOsAiCommandPanel">
-            <summary><span>ABIGAIL · local storytelling AI</span><strong>{shipOsAiBusy ? '1 task running' : '0 active tasks'}</strong></summary>
-            {!shipOsAiModels.length && <p className="betaNotice">AI is optional and currently unconfigured. Set your installed local model in Configuration. All manual RP tools work without it.</p>}
+            <summary><span>ShipOS · mission-planning AI</span><strong>{shipOsAiBusy ? '1 task running' : '0 active tasks'}</strong></summary>
+            {!shipOsAiModels.length && <p className="betaNotice">AI is optional and currently unconfigured. Set your installed local model in Configuration. All manual mission tools work without it.</p>}
             <form className="shipOsCaptainDrawerBody shipOsAiCommandForm" onSubmit={requestShipOsAiBrief}>
               <div className="shipOsAiCommandControls">
                 <label>
@@ -8676,7 +8833,7 @@ export function ShipOSPage({
               <div><dt>Personal Waves</dt><dd>{waves.filter((wave) => wave.crewTarget).length}</dd></div>
               <div><dt>Latest Event</dt><dd>{timelineReplayEvents[0] ? new Date(timelineReplayEvents[0].stamp).toLocaleString() : 'None'}</dd></div>
             </dl>
-            <p>This view keeps Tomas's chronicle, Mother Calen's commitments, personal correspondence, and the replay feed in one historical memory surface.</p>
+            <p>Mission history combines logs, commitments, correspondence, and recorded events.</p>
           </div>
           <div className="shipOsPanel">
             <header><span>Personal Waves</span><strong>{waves.filter((wave) => wave.crewTarget).length}</strong></header>
@@ -8754,9 +8911,9 @@ export function ShipOSPage({
     }
 
     if (tab === 'crew') {
-      const flightCrewCount = normalizedCrewMembers.filter((member) => member.department === 'Flight' && !['Applicant', 'Candidate'].includes(member.clearance)).length
-      const engineeringCrewCount = normalizedCrewMembers.filter((member) => member.department === 'Engineering' && !['Applicant', 'Candidate'].includes(member.clearance)).length
-      const medicalCrewCount = normalizedCrewMembers.filter((member) => member.department === 'Medical' && !['Applicant', 'Candidate'].includes(member.clearance)).length
+      const flightCrewCount = normalizedCrewMembers.filter((member) => member.department === 'Flight' && isHiredCrew(member)).length
+      const engineeringCrewCount = normalizedCrewMembers.filter((member) => member.department === 'Engineering' && isHiredCrew(member)).length
+      const medicalCrewCount = normalizedCrewMembers.filter((member) => member.department === 'Medical' && isHiredCrew(member)).length
       const billetRows = [
         { billet: 'Pilot / Flight Officer', department: 'Flight', status: flightCrewCount > 0 ? `${flightCrewCount} assigned` : 'Recruiting', target: 'No named pilot assigned', note: 'Flight authority includes stopping unsafe approaches and preserving escape geometry.' },
         { billet: 'Chief Engineer', department: 'Engineering', status: engineeringCrewCount > 0 ? `${engineeringCrewCount} assigned` : 'Recruiting', target: 'No named engineer assigned', note: 'Record your own engineering observations. No readiness is assumed.' },
@@ -8768,8 +8925,8 @@ export function ShipOSPage({
             <header><span>Naval Personnel System</span><strong>{activePersonnel} active / {recruitingPersonnel} pipeline</strong></header>
             <dl className="shipOsDataList">
               <div><dt>Monthly Payroll</dt><dd>{formatCredits(personnelPayroll)}</dd></div>
-              <div><dt>Passenger Cabins</dt><dd>6 occupied</dd></div>
-              <div><dt>Total Berths</dt><dd>18 positions</dd></div>
+              <div><dt>Passenger Cabins</dt><dd>{activePassengerFiles} recorded passengers</dd></div>
+              <div><dt>Total Berths</dt><dd>Capacity not recorded</dd></div>
               <div><dt>Authority</dt><dd>Unassigned</dd></div>
             </dl>
             <p>Personnel records track billets, clearances, registry standing, medical readiness, quarters, credentials, payroll, and contract status for the player.</p>
@@ -8917,9 +9074,9 @@ export function ShipOSPage({
               <div><dt>Cabins</dt><dd>6 passenger / 18 total berths</dd></div>
               <div><dt>Last Port</dt><dd>Not recorded</dd></div>
               <div><dt>Current Leg</dt><dd>{currentVoyageLabel}</dd></div>
-              <div><dt>Souls Aboard</dt><dd>{currentSoulsAboard}: 8 crew / 7 passengers</dd></div>
+              <div><dt>Recorded complement</dt><dd>{currentSoulsAboard}: {activePersonnel} crew / {activePassengerFiles} passengers (records)</dd></div>
             </dl>
-            <p>Mara has commercial authority, passenger manifests, procurement, payroll, routine negotiation, and the standing order to challenge bad ideas before they become expensive or dangerous.</p>
+            <p>Manage recorded contracts, manifests, procurement, and payroll. Entries here do not move in-game credits.</p>
           </div>
         </section>
       )
@@ -8927,9 +9084,9 @@ export function ShipOSPage({
 
     if (tab === 'firstOfficer') {
       const firstOfficerBilletRows = [
-        { billet: 'Pilot / Flight Officer', department: 'Flight', status: normalizedCrewMembers.some((member) => member.department === 'Flight' && !['Applicant', 'Candidate'].includes(member.clearance)) ? 'Assigned' : 'Recruiting', target: 'No named pilot assigned' },
-        { billet: 'Chief Engineer', department: 'Engineering', status: normalizedCrewMembers.some((member) => member.department === 'Engineering' && !['Applicant', 'Candidate'].includes(member.clearance)) ? 'Assigned' : 'Recruiting', target: 'No named engineer assigned' },
-        { billet: 'Ship Doctor', department: 'Medical', status: normalizedCrewMembers.some((member) => member.department === 'Medical' && !['Applicant', 'Candidate'].includes(member.clearance)) ? 'Assigned' : 'Candidate review', target: 'No named doctor assigned' },
+        { billet: 'Pilot / Flight Officer', department: 'Flight', status: normalizedCrewMembers.some((member) => member.department === 'Flight' && isHiredCrew(member)) ? 'Assigned' : 'Recruiting', target: 'No named pilot assigned' },
+        { billet: 'Chief Engineer', department: 'Engineering', status: normalizedCrewMembers.some((member) => member.department === 'Engineering' && isHiredCrew(member)) ? 'Assigned' : 'Recruiting', target: 'No named engineer assigned' },
+        { billet: 'Ship Doctor', department: 'Medical', status: normalizedCrewMembers.some((member) => member.department === 'Medical' && isHiredCrew(member)) ? 'Assigned' : 'Candidate review', target: 'No named doctor assigned' },
       ]
 
       return (
@@ -8944,14 +9101,14 @@ export function ShipOSPage({
               <div><dt>Operating Bank</dt><dd>{formatCredits(operatingBalance)}</dd></div>
               <div><dt>Recurring Burn</dt><dd>{formatCredits(recurringMonthlyBurn)} / mo</dd></div>
             </dl>
-            <p>Mara's workstation links contracts, manifests, crew administration, payroll, docking, invoices, and profitability without creating separate truths for jobs, people, or money.</p>
+            <p>Detailed mission and personnel tools share the same records as Mission control.</p>
           </div>
           <div className="shipOsPanel shipOsPersonnelCommand">
             <header><span>Naval Personnel System</span><strong>{activePersonnel} active / {recruitingPersonnel} pipeline</strong></header>
             <dl className="shipOsDataList">
               <div><dt>Monthly Payroll</dt><dd>{formatCredits(personnelPayroll)}</dd></div>
-              <div><dt>Passenger Cabins</dt><dd>6 occupied</dd></div>
-              <div><dt>Total Berths</dt><dd>18 positions</dd></div>
+              <div><dt>Passenger Cabins</dt><dd>{activePassengerFiles} recorded passengers</dd></div>
+              <div><dt>Total Berths</dt><dd>Capacity not recorded</dd></div>
               <div><dt>Authority</dt><dd>Unassigned</dd></div>
             </dl>
             <p>Personnel records track billets, clearances, registry standing, medical readiness, quarters, credentials, payroll, and contract status for the player.</p>
@@ -9409,16 +9566,16 @@ export function ShipOSPage({
       return (
         <section className="shipOsTabGrid">
           <div className="shipOsPanel shipOsOfficerBriefing">
-            <header><span>Luca Bern / Stewardship</span><strong>Stores, cargo, and passenger endurance</strong></header>
+            <header><span>Cargo & supplies</span><strong>Stores, cargo, and passenger endurance</strong></header>
             <dl className="shipOsDataList">
               <div><dt>Cargo Mass</dt><dd>{(cargoMass / 1000).toFixed(1)} t</dd></div>
               <div><dt>Store Items</dt><dd>{storesRecords.length}</dd></div>
               <div><dt>Shopping List</dt><dd>{shoppingList.length}</dd></div>
               <div><dt>Passengers</dt><dd>{activePassengerFiles}</dd></div>
-              <div><dt>Passenger Cabins</dt><dd>6 occupied</dd></div>
+              <div><dt>Passenger Cabins</dt><dd>{activePassengerFiles} recorded passengers</dd></div>
               <div><dt>Galley Scope</dt><dd>{currentSoulsAboard} souls currently supported</dd></div>
             </dl>
-            <p>Luca's view treats food, supplies, cargo, passenger comfort, and shopping intelligence as logistics, not decoration.</p>
+            <p>Track food, supplies, cargo, and passenger needs. Manual records are separate from live game inventory.</p>
           </div>
           <div className="shipOsPanel">
             <header><span>Stores / Shopping List</span><strong>{shoppingList.length} low</strong></header>
@@ -9479,7 +9636,7 @@ export function ShipOSPage({
               <div><dt>Verified Locations</dt><dd>{locationRecords.filter((location) => /verified|surveyed/i.test(`${location.knowledgeState} ${location.confidence}`)).length}</dd></div>
               <div><dt>Ship Operating Funds</dt><dd>{formatCredits(operatingBalance)}</dd></div>
             </dl>
-            <p>No aid organization, budget, or volunteers exist until you add them to your story. Record observed needs separately from proposed fiction.</p>
+            <p>Record aid objectives, resources, and volunteers when known. Distinguish observed needs from proposed missions.</p>
           </div>
           <div className="shipOsPanel">
             <header><span>Crew Liaison Credential</span><strong>{rennHarrowCrewProfile.name}</strong></header>
@@ -9552,7 +9709,7 @@ export function ShipOSPage({
       return (
         <section className="shipOsTabGrid shipOsMetagameGrid">
           <div className="shipOsPanel shipOsMetagameCommand">
-            <header><span>Metagame Console</span><strong>GM layer</strong></header>
+            <header><span>Profiles & planning</span><strong>Portraits and reference records</strong></header>
             <dl className="shipOsDataList">
               <div><dt>Portrait Library</dt><dd>{portraitOptions.length + generatedPortraits.length}</dd></div>
               <div><dt>Maker Portraits</dt><dd>{generatedPortraits.length}</dd></div>
@@ -9563,7 +9720,7 @@ export function ShipOSPage({
               <button type="button" onClick={exportCampaignBackup}>Download backup</button>
               <label className="shipOsFileAction"><span>Restore backup</span><input type="file" accept="application/json,.json" onChange={importCampaignBackup} /></label>
             </div>
-            <p>Use this tab for the machinery behind the campaign: hidden canon, not-yet-established facts, future hooks, and reusable portrait identities.</p>
+            <p>Keep reference notes, prospective missions, and reusable portrait identities here. Turn a character profile or portrait into a hireable contact without deleting the original record.</p>
           </div>
 
           <form className="shipOsPanel shipOsPortraitMakerForm" onSubmit={saveGeneratedPortrait}>
@@ -9632,7 +9789,7 @@ export function ShipOSPage({
                     <p>Hair {portrait.hairColor} | Eyes {portrait.eyeColor} | Uniform {portrait.uniformColor}</p>
                     <div className="shipOsActionRow">
                       <button type="button" onClick={() => startEditingGeneratedPortrait(portrait)}>Edit</button>
-                      <button type="button" onClick={() => applyPortraitToCrewIntake(portrait)}>Use for crew intake</button>
+                      <button type="button" onClick={() => applyPortraitToCrewIntake(portrait)}>Make hireable contact</button>
                       <button type="button" onClick={() => applyPortraitToPassengerIntake(portrait)}>Use for passenger intake</button>
                       <button type="button" onClick={() => deleteGeneratedPortrait(portrait)}>Delete</button>
                     </div>
@@ -9676,6 +9833,7 @@ export function ShipOSPage({
                   <small>{record.tags.length ? record.tags.join(' | ') : 'No tags'}</small>
                   <div className="shipOsActionRow">
                     <button type="button" onClick={() => startEditingMetagameRecord(record)}>Edit</button>
+                    {record.kind === 'Character' && <button type="button" onClick={() => makeProfileHireable(record)}>Make hireable contact</button>}
                     <button type="button" onClick={() => deleteMetagameRecord(record)}>Delete</button>
                   </div>
                 </article>
@@ -9914,6 +10072,7 @@ export function ShipOSPage({
       <button type="button" className={normalizedContactFilters.iff.neutral ? 'active' : ''} aria-pressed={normalizedContactFilters.iff.neutral} onClick={() => toggleContactVisibilityShortcut('neutral')}><kbd>8</kbd> Neutral</button>
       <button type="button" className={normalizedContactFilters.iff.hostile ? 'active' : ''} aria-pressed={normalizedContactFilters.iff.hostile} onClick={() => toggleContactVisibilityShortcut('hostile')}><kbd>7</kbd> Hostile</button>
       <button type="button" className={normalizedContactFilters.classes.gpsWaypoints ? 'active' : ''} aria-pressed={normalizedContactFilters.classes.gpsWaypoints} onClick={() => toggleContactVisibilityShortcut('gpsWaypoints')}><kbd>6</kbd> GPS</button>
+      <button type="button" className={nonPlayerGridLabelsVisible ? 'active' : ''} aria-pressed={nonPlayerGridLabelsVisible} onClick={() => toggleContactVisibilityShortcut('nonPlayerLabels')}><kbd>5</kbd> Non-player labels</button>
     </div>
   )
   const mapControls = (<>          <div className="shipOsMapHeader">
@@ -10038,28 +10197,13 @@ export function ShipOSPage({
       {!isNavigationExperience && <header className="shipOsTopBar">
         <div>
           <span>Local single-player beta</span>
-          <h1>Storytelling</h1>
-          <p>Experimental RP workspace. Everything here is your fiction, not a game action.</p>
+          <h1>Mission control</h1>
+          <p>Plan the next voyage, manage contacts and crew, and keep the ship ready.</p>
         </div>
         <div className="shipOsTopBarStatus">
           <strong>{lastTelemetryPacket?.ship || "Awaiting game telemetry"}</strong>
         </div>
       </header>}
-
-      {!isNavigationExperience && <nav className="shipOsTabs" aria-label="ShipOS tabs">
-        {shipTabGroups.map((group) => (
-          <section className={`shipOsTabGroup shipOsTabGroup-${group.id}`} key={group.id} aria-label={`${group.label} consoles`}>
-            <span>{group.label}</span>
-            <div>
-              {group.tabs.map((tab) => (
-                <button type="button" key={tab.id} className={activeTab === tab.id ? 'active' : ''} aria-current={activeTab === tab.id ? 'page' : undefined} aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}>
-                  {tab.label}
-                </button>
-              ))}
-            </div>
-          </section>
-        ))}
-      </nav>}
 
       {isNavigationExperience ? <section className="betaTelemetryCommandBar" aria-label="Telemetry focus and readings">
         <div className="betaTelemetryFocus">{telemetryFocusControls}</div>
@@ -10107,10 +10251,12 @@ export function ShipOSPage({
         </summary>
         {(mapDrawerOpen || isNavigationExperience) && <div className="shipOsMapDrawerBody">
           {isNavigationExperience && mapShortcutLegend}
+          <MapPlanner points={plannerPoints} corridors={travelCorridors} setCorridors={setTravelCorridors} measurement={mapMeasurement} setMeasurement={setMapMeasurement} draft={corridorDraft} setDraft={setCorridorDraft} pick={mapPick} setPick={setMapPick} readOnly={readOnly} />
+          {rangeArc && <output className="mapMeasurementReadout">{rangeArc.from.name} → {rangeArc.to.name}: {rangeArc.label} · last reported positions</output>}
           {!lastTelemetryPacket && <p className="betaNotice">{isHostedTelemetry ? 'Waiting for the first hosted telemetry snapshot. Once received, the map will retain and display the last known location and contacts.' : 'Waiting for game telemetry. No position, vessel, or sensor readings are assumed.'}</p>}
-          {isHostedTelemetry && lastTelemetryPacket && <p className="betaNotice shipOsLastKnownNotice">Map snapshot · {telemetryPacketAgeLabel(lastTelemetryPacket.stamp)} · last known position {formatCoord(currentPosition.x)} / {formatCoord(currentPosition.y)} / {formatCoord(currentPosition.z)}</p>}
+          {isHostedTelemetry && lastTelemetryPacket && <p className={`betaNotice shipOsLastKnownNotice${hostedMapLive ? ' live' : ''}`}>{hostedMapLive ? 'Live broadcast · updates every 2 seconds · position' : `Map snapshot · ${telemetryPacketAgeLabel(lastTelemetryPacket.stamp)} · last known position`} {formatCoord(currentPosition.x)} / {formatCoord(currentPosition.y)} / {formatCoord(currentPosition.z)}</p>}
           {lastTelemetryPacket && <>
-          <ShipSystemMap contacts={visibleContacts} encounterMemory={visibleEncounterMemory} systemBodies={calibratedStarSystemBodies.filter(body => planetaryChartOverrides[body.id])} currentPosition={currentPosition} currentShipContact={currentShipContact} flightRoutes={flightRoutes} focusContactId={mapFocusContactIsVisible ? mapFocusContact.id : currentShipContactId} focusRequestId={mapFocusRequest} projectedContact={navigationPlan.destinationId ? plannedDestination : null} selectedContactId={selectedContactId} bodyScaleMode={bodyScaleMode} cameraMode={mapCameraMode} attitudeTelemetry={lastTelemetryPacket} onSelectContact={handleSelectContact} telemetryTrail={telemetryHistory} />
+          <ShipSystemMap contacts={visibleContacts} encounterMemory={visibleEncounterMemory} systemBodies={calibratedStarSystemBodies.filter(body => planetaryChartOverrides[body.id])} currentPosition={currentPosition} currentShipContact={currentShipContact} flightRoutes={flightRoutes} travelCorridors={plottedCorridors} rangeArc={rangeArc} focusContactId={mapFocusContactIsVisible ? mapFocusContact.id : currentShipContactId} focusRequestId={mapFocusRequest} projectedContact={navigationPlan.destinationId ? plannedDestination : null} selectedContactId={selectedContactId} bodyScaleMode={bodyScaleMode} cameraMode={mapCameraMode} attitudeTelemetry={lastTelemetryPacket} nonPlayerGridLabelsVisible={nonPlayerGridLabelsVisible} pinnedContactLabels={pinnedContactLabels} onSelectContact={handleSelectContact} telemetryTrail={telemetryHistory} />
           <details className="betaFlightDetail"><summary>Flight instruments & contact detail</summary>
           <ShipFlightDirector packet={displayTelemetry} currentPosition={displayPosition} bodies={calibratedStarSystemBodies} />
           <section className="shipOsVelocityTelemetry" aria-label="Relative and absolute velocity telemetry">
@@ -10181,17 +10327,25 @@ export function ShipOSPage({
         </div>}
       </details>
 
-      {!isNavigationExperience && <fieldset className="betaStoryFields" disabled={readOnly}>{renderTab()}</fieldset>}
-      {!isNavigationExperience && <details className="betaConfiguration"><summary>Story files <small>Locations · directory · ship configuration · medical · security · supplies</small></summary><fieldset className="betaStoryFields" disabled={readOnly}>
+      {!isNavigationExperience && <fieldset className="betaStoryFields"><MissionWorkspace requestedTool={requestedTool}
+        worldId={worldId || 'unassigned-world'} hosted={isHostedTelemetry} readOnly={readOnly}
+        jobs={jobRecords} setJobs={setJobRecords} crew={normalizedCrewMembers} setCrew={setCrewMembers}
+        opportunities={missionOpportunities} balance={operatingBalance} payroll={personnelPayroll}
+        portraits={[...portraitOptions.map(option => ({ id: option.id, label: option.label })), ...generatedPortraits.map(option => ({ id: option.id, label: option.name }))]}
+        portrait={id => <PortraitTile portraitId={id} customPortraits={generatedPortraits} />}
+        renderTool={renderTab} route={setJobAsNavigationTarget} settle={settleJobToBank}
+        openProfile={member => startEditingCrewMember(member)} log={appendLog}
+        recordEditors={<details className="betaConfiguration"><summary>Detailed records <small>Locations · directory · ship configuration · medical · security · supplies</small></summary>
         <RecordEditor title="Locations" records={savedLocationRecords} setRecords={setSavedLocationRecords} template={{ id: '', name: '', body: '', className: '', x: 0, y: 0, z: 0, knowledgeState: 'OBSERVED', confidence: 'PROBABLE', altitude: '', gravity: '', atmosphere: '', landingSuitability: '', approachNotes: '', hazards: '', previousVisits: [], knownRoutes: [], pilotAnnotations: '', whyHere: '', relatedJobIds: [], relatedEntityIds: [], updatedAt: Date.now() } satisfies LocationRecord} choices={{ knowledgeState: ['DETECTED','OBSERVED','SURVEYED','VERIFIED','DISPUTED','OBSOLETE','DESTROYED'], confidence: ['CONFIRMED','PROBABLE','RUMOR','DISPUTED'] }} />
         <RecordEditor title="People & organizations" records={directoryEntities} setRecords={setDirectoryEntities} template={{ id: '', kind: 'Person', name: '', role: '', relationship: '', standing: 'PROBABLE', privacy: 'Shipboard', locationIds: [], jobIds: [], notes: '' } satisfies DirectoryEntity} choices={{ kind: ['Person','Organization','Ship','Faction'], standing: ['CONFIRMED','PROBABLE','RUMOR','DISPUTED'], privacy: ['Public','Shipboard','Sensitive'] }} />
         <RecordEditor title="Ship configuration history" records={shipConfigurations} setRecords={setShipConfigurations} template={{ id: '', version: '', date: currentIsoDate(), change: '', reason: '', shipyard: '', engineer: '', cost: 0, notes: '' } satisfies ShipConfigurationRecord} />
         <RecordEditor title="Medical facilities" records={medicalFacilities} setRecords={setMedicalFacilities} template={{ id: '', name: '', locationId: '', access: '', capabilities: [], travelNote: '', notes: '' } satisfies MedicalFacilityRecord} />
         <RecordEditor title="Security incidents" records={securityIncidents} setRecords={setSecurityIncidents} template={{ id: '', title: '', locationId: '', confidence: 'PROBABLE', permission: 'Shipboard', involved: [], outcome: '', notes: '' } satisfies SecurityIncidentRecord} choices={{ confidence: ['CONFIRMED','PROBABLE','RUMOR','DISPUTED'], permission: ['Public','Shipboard','Sensitive'] }} />
         <RecordEditor title="Supplies" records={storesRecords} setRecords={setStoresRecords} template={{ id: '', item: '', quantity: 0, unit: '', storage: '', desiredMinimum: 0, purchaseLocation: '', lastPrice: 0, expiration: '', notes: '' } satisfies StoresRecord} />
-      </fieldset></details>}
+      </details>} /></fieldset>}
       <details className="betaConfiguration" open={new URLSearchParams(window.location.search).get('share') === 'ipad' ? true : undefined}>
-        <summary>Configuration <small>Sharing · local AI · backups · map · diagnostics · display</small></summary>
+        <summary>Configuration <small>Cheats · sharing · local AI · backups · map · diagnostics · display</small></summary>
+        <CheatSettings worldId={worldId || 'unassigned-world'} hosted={isHostedTelemetry} readOnly={readOnly} balance={operatingBalance} addLedger={amount => { setBankEntries(current => [cheatCredit(amount), ...current]); appendLog('CHEATS', `Added ${amount.toLocaleString()} sandbox credits to the ShipOS ledger only.`) }} />
         {configuration}
         <details><summary>Map options & contact filters</summary>{mapControls}</details>
         <details><summary>Telemetry diagnostics & manual tools</summary>{renderTab('telemetry')}</details>
@@ -10199,24 +10353,6 @@ export function ShipOSPage({
         <details><summary>Local alarm tests</summary>{alarmControls}</details>
         {displayControls}
       </details>
-
-      {!isNavigationExperience && <details className="shipOsPanel shipOsUtilityDrawer shipOsInboxPanel" aria-label="Ship inbox" open={activeTab === 'captain' ? undefined : true}>
-        <summary><span>Ship Inbox</span><strong>{awaitingResponses} action items</strong></summary>
-        <div className="shipOsUtilityDrawerBody">
-        <div className="shipOsInbox">
-          {waves.slice(0, 12).map((wave) => (
-            <article key={wave.id} className={wave.direction}>
-              <span>{wave.network} | {wave.direction} | {wave.status === 'awaiting-response' ? `reply in ${minutesUntil(wave.responseDueAt)}` : wave.status}</span>
-              <strong>{wave.subject}</strong>
-              <p>{wave.from} to {wave.to}: {wave.body}</p>
-              <div className="shipOsActionRow">
-                <button type="button" className="shipOsDangerButton" onClick={() => deleteWave(wave)}>Delete wave</button>
-              </div>
-            </article>
-          ))}
-        </div>
-        </div>
-      </details>}
 
       <aside className="shipOsStorageStatus" role="status" aria-live="polite" aria-atomic="true">
         <span>Storage</span>
@@ -10290,6 +10426,9 @@ export function ShipOSPage({
               {selectedContact.kind === 'body' && selectedContact.hasAtmosphere !== undefined && <div><dt>Atmosphere</dt><dd>{selectedContact.hasAtmosphere ? 'Present' : 'None'}</dd></div>}
               {selectedContact.kind === 'body' && selectedContact.surfaceGravity !== undefined && <div><dt>Surface Gravity</dt><dd>{selectedContact.surfaceGravity.toFixed(2)} g</dd></div>}
               {selectedContact.relationship && <div><dt>Relationship</dt><dd>{selectedContact.relationship}</dd></div>}
+              {selectedContact.relationshipSource && <div><dt>IFF Basis</dt><dd>{selectedContact.relationshipSource}</dd></div>}
+              {selectedContact.relationshipSource === 'block-ownership' && selectedContact.relationshipBlockCount !== undefined && <div><dt>IFF Blocks</dt><dd>{selectedContact.hostileBlockCount ?? 0} hostile / {selectedContact.ownedBlockCount ?? 0} owned / {selectedContact.friendlyBlockCount ?? 0} friendly / {selectedContact.neutralBlockCount ?? 0} neutral ({selectedContact.relationshipBlockCount} sampled)</dd></div>}
+              {selectedContact.relationshipSource === 'owner-faction' && selectedContact.ownerCount !== undefined && <div><dt>IFF Owners</dt><dd>{selectedContact.ownerCount} major grid owner{selectedContact.ownerCount === 1 ? '' : 's'} evaluated</dd></div>}
               {selectedContact.contactSource && <div><dt>Source</dt><dd>{selectedContact.contactSource === 'planet-registry' ? 'Live in-game planet registry' : selectedContact.contactSource}</dd></div>}
               {selectedContact.antennaName && <div><dt>Antenna</dt><dd>{selectedContact.antennaName}</dd></div>}
               {selectedContactOriginalName && <div><dt>Original Name</dt><dd>{selectedContactOriginalName}</dd></div>}
@@ -10298,6 +10437,43 @@ export function ShipOSPage({
               {selectedContact.rangeMeters !== undefined && <div><dt>Sensor Range</dt><dd>{formatKm(selectedContact.rangeMeters)}</dd></div>}
               <div><dt>GPS</dt><dd>GPS:{selectedContactTitle}:{Math.round(selectedContact.x)}:{Math.round(selectedContact.y)}:{Math.round(selectedContact.z)}:</dd></div>
             </dl>
+            <section className="shipOsDesignationPanel shipOsContactAppearancePanel" aria-label={`${selectedContactTitle} map appearance`}>
+              <header>
+                <span>Map Appearance</span>
+                <strong>{contactColorOverrides[selectedContact.id] ? 'Color override' : 'Automatic IFF color'}</strong>
+              </header>
+              <div className="shipOsContactAppearanceControls">
+                <label>
+                  <span>Marker, label &amp; sphere color</span>
+                  <input
+                    type="color"
+                    value={selectedContactColor}
+                    aria-label={`${selectedContactTitle} map color`}
+                    onChange={(event) => setContactColorOverrides((current) => ({ ...current, [selectedContact.id]: event.target.value }))}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={!contactColorOverrides[selectedContact.id]}
+                  onClick={() => setContactColorOverrides((current) => {
+                    const next = { ...current }
+                    delete next[selectedContact.id]
+                    return next
+                  })}
+                >Use automatic color</button>
+              </div>
+              {selectedCanPinLabel && (
+                <label className="shipOsMapLabelPin">
+                  <input
+                    type="checkbox"
+                    checked={selectedLabelPinned}
+                    onChange={(event) => setPinnedContactLabels((current) => ({ ...current, [selectedContact.id]: event.target.checked }))}
+                  />
+                  <span>Keep this non-player grid label visible when labels are toggled off</span>
+                </label>
+              )}
+              <small>Color is a visual map override only. IFF filtering, threat alarms, and the game-reported relationship do not change.</small>
+            </section>
             <section className="shipOsDesignationPanel" aria-label={`${selectedContactTitle} IFF designation`}>
               <header>
                 <span>IFF Designation</span>
@@ -10318,7 +10494,7 @@ export function ShipOSPage({
                   </button>
                 ))}
               </div>
-              <small>{selectedCanBeDesignated ? 'Owned grids receive green 4 km / 8 km defense envelopes. Neutral contacts retain a white 4 km traffic envelope. Hostile contacts and asteroids use markers only; asteroid proximity still drives the 2 km caution alarm.' : 'Ownship and planetary body disposition is locked by the system chart.'}</small>
+              <small>{selectedCanBeDesignated ? 'Owned grids receive 4 km / 8 km defense envelopes (green by default). Neutral contacts receive a 4 km traffic envelope (white by default). Color overrides also tint these spheres and range rings. Hostile contacts and asteroids use markers only; asteroid proximity still drives the 2 km caution alarm.' : 'Ownship and planetary body disposition is locked by the system chart.'}</small>
             </section>
             <section className="shipOsDesignationPanel shipOsFactionPanel" aria-label={`${selectedContactTitle} faction assignment`}>
               <header>

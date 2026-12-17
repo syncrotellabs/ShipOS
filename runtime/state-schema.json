@@ -166,6 +166,34 @@
               "type": "string",
               "optional": true
             },
+            "relationshipSource": {
+              "type": "string",
+              "optional": true
+            },
+            "hostileBlockCount": {
+              "type": "number",
+              "optional": true
+            },
+            "ownedBlockCount": {
+              "type": "number",
+              "optional": true
+            },
+            "friendlyBlockCount": {
+              "type": "number",
+              "optional": true
+            },
+            "neutralBlockCount": {
+              "type": "number",
+              "optional": true
+            },
+            "relationshipBlockCount": {
+              "type": "number",
+              "optional": true
+            },
+            "ownerCount": {
+              "type": "number",
+              "optional": true
+            },
             "contactSource": {
               "type": "string",
               "optional": true
@@ -175,6 +203,10 @@
               "optional": true
             },
             "faction": {
+              "type": "string",
+              "optional": true
+            },
+            "colorOverride": {
               "type": "string",
               "optional": true
             },
@@ -320,6 +352,49 @@
         "portraitId": {
           "type": "string",
           "optional": true
+        },
+        "employment": {
+          "any": [
+            {
+              "literal": "available"
+            },
+            {
+              "literal": "hired"
+            }
+          ],
+          "optional": true
+        },
+        "npcRole": {
+          "any": [
+            {
+              "literal": "CREW"
+            },
+            {
+              "literal": "REPAIR"
+            },
+            {
+              "literal": "COMBAT"
+            },
+            {
+              "literal": "SCAVENGER"
+            }
+          ],
+          "optional": true
+        },
+        "npcModel": {
+          "any": [
+            {
+              "literal": "Default_Astronaut"
+            },
+            {
+              "literal": "Default_Astronaut_Female"
+            }
+          ],
+          "optional": true
+        },
+        "suitColor": {
+          "type": "string",
+          "optional": true
         }
       }
     }
@@ -423,6 +498,26 @@
         "createdAt": {
           "type": "number",
           "optional": false
+        },
+        "destinationContactId": {
+          "type": "string",
+          "optional": true
+        },
+        "motivation": {
+          "type": "string",
+          "optional": true
+        },
+        "successCriteria": {
+          "type": "string",
+          "optional": true
+        },
+        "sourceOpportunityId": {
+          "type": "string",
+          "optional": true
+        },
+        "settledAt": {
+          "type": "number",
+          "optional": true
         }
       }
     }
@@ -1548,6 +1643,28 @@
           {
             "type": "object",
             "fields": {
+              "crewSupport": {
+                "type": "object",
+                "fields": {
+                  "protocol": {
+                    "type": "number",
+                    "optional": false
+                  },
+                  "ready": {
+                    "type": "boolean",
+                    "optional": false
+                  },
+                  "reason": {
+                    "type": "string",
+                    "optional": false
+                  },
+                  "creditsReady": {
+                    "type": "boolean",
+                    "optional": true
+                  }
+                },
+                "optional": true
+              },
               "worldId": {
                 "type": "string",
                 "optional": true
@@ -1985,6 +2102,76 @@
                       "type": "string",
                       "optional": true
                     },
+                    "relationshipSource": {
+                      "type": "string",
+                      "optional": true
+                    },
+                    "hostileBlockCount": {
+                      "any": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "optional": true
+                    },
+                    "ownedBlockCount": {
+                      "any": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "optional": true
+                    },
+                    "friendlyBlockCount": {
+                      "any": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "optional": true
+                    },
+                    "neutralBlockCount": {
+                      "any": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "optional": true
+                    },
+                    "relationshipBlockCount": {
+                      "any": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "optional": true
+                    },
+                    "ownerCount": {
+                      "any": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "string"
+                        }
+                      ],
+                      "optional": true
+                    },
                     "contactSource": {
                       "type": "string",
                       "optional": true
@@ -2197,6 +2384,28 @@
                     {
                       "type": "object",
                       "fields": {
+                        "crewSupport": {
+                          "type": "object",
+                          "fields": {
+                            "protocol": {
+                              "type": "number",
+                              "optional": false
+                            },
+                            "ready": {
+                              "type": "boolean",
+                              "optional": false
+                            },
+                            "reason": {
+                              "type": "string",
+                              "optional": false
+                            },
+                            "creditsReady": {
+                              "type": "boolean",
+                              "optional": true
+                            }
+                          },
+                          "optional": true
+                        },
                         "worldId": {
                           "type": "string",
                           "optional": true
@@ -2773,6 +2982,28 @@
             {
               "type": "object",
               "fields": {
+                "crewSupport": {
+                  "type": "object",
+                  "fields": {
+                    "protocol": {
+                      "type": "number",
+                      "optional": false
+                    },
+                    "ready": {
+                      "type": "boolean",
+                      "optional": false
+                    },
+                    "reason": {
+                      "type": "string",
+                      "optional": false
+                    },
+                    "creditsReady": {
+                      "type": "boolean",
+                      "optional": true
+                    }
+                  },
+                  "optional": true
+                },
                 "worldId": {
                   "type": "string",
                   "optional": true
@@ -3210,6 +3441,76 @@
                         "type": "string",
                         "optional": true
                       },
+                      "relationshipSource": {
+                        "type": "string",
+                        "optional": true
+                      },
+                      "hostileBlockCount": {
+                        "any": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "optional": true
+                      },
+                      "ownedBlockCount": {
+                        "any": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "optional": true
+                      },
+                      "friendlyBlockCount": {
+                        "any": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "optional": true
+                      },
+                      "neutralBlockCount": {
+                        "any": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "optional": true
+                      },
+                      "relationshipBlockCount": {
+                        "any": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "optional": true
+                      },
+                      "ownerCount": {
+                        "any": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string"
+                          }
+                        ],
+                        "optional": true
+                      },
                       "contactSource": {
                         "type": "string",
                         "optional": true
@@ -3422,6 +3723,28 @@
                       {
                         "type": "object",
                         "fields": {
+                          "crewSupport": {
+                            "type": "object",
+                            "fields": {
+                              "protocol": {
+                                "type": "number",
+                                "optional": false
+                              },
+                              "ready": {
+                                "type": "boolean",
+                                "optional": false
+                              },
+                              "reason": {
+                                "type": "string",
+                                "optional": false
+                              },
+                              "creditsReady": {
+                                "type": "boolean",
+                                "optional": true
+                              }
+                            },
+                            "optional": true
+                          },
                           "worldId": {
                             "type": "string",
                             "optional": true
@@ -4326,6 +4649,21 @@
       "type": "string"
     }
   },
+  "shipos-non-player-grid-labels-visible": {
+    "type": "boolean"
+  },
+  "shipos-pinned-contact-labels": {
+    "type": "map",
+    "item": {
+      "type": "boolean"
+    }
+  },
+  "shipos-contact-color-overrides": {
+    "type": "map",
+    "item": {
+      "type": "string"
+    }
+  },
   "shipos-body-scale-mode": {
     "any": [
       {
@@ -4361,6 +4699,80 @@
   },
   "shipos-ai-model": {
     "type": "string"
+  },
+  "shipos-travel-corridors": {
+    "type": "array",
+    "item": {
+      "type": "object",
+      "fields": {
+        "id": {
+          "type": "string",
+          "optional": false
+        },
+        "name": {
+          "type": "string",
+          "optional": false
+        },
+        "color": {
+          "type": "string",
+          "optional": false
+        },
+        "visible": {
+          "type": "boolean",
+          "optional": false
+        },
+        "points": {
+          "type": "array",
+          "item": {
+            "type": "object",
+            "fields": {
+              "id": {
+                "type": "string",
+                "optional": false
+              },
+              "name": {
+                "type": "string",
+                "optional": false
+              },
+              "x": {
+                "type": "number",
+                "optional": false
+              },
+              "y": {
+                "type": "number",
+                "optional": false
+              },
+              "z": {
+                "type": "number",
+                "optional": false
+              }
+            }
+          },
+          "optional": false
+        }
+      }
+    }
+  },
+  "shipos-map-measurement": {
+    "type": "object",
+    "fields": {
+      "fromId": {
+        "type": "string",
+        "optional": false
+      },
+      "toId": {
+        "type": "string",
+        "optional": false
+      },
+      "fullSpeed": {
+        "type": "string",
+        "optional": false
+      },
+      "visible": {
+        "type": "boolean",
+        "optional": false
+      }
+    }
   },
   "shipos-echomail-folder": {
     "any": [

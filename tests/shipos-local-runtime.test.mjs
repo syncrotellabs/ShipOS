@@ -316,3 +316,63 @@ test('optional hosted telemetry relay is outbound-only, authenticated, and forge
   assert.equal(disabled.relay.enabled, false)
   assert.equal(disabled.relay.configured, false)
 })
+
+test('hosted relay retains the newest packet received during a slow upload', async t => {
+  const uploads = []
+  let finishFirst
+  const { app, request } = await fixture(t, { relayFetch: async (_url, options) => {
+    uploads.push(JSON.parse(options.body))
+    if (uploads.length === 1) await new Promise(resolve => { finishFirst = resolve })
+    return Response.json({ accepted: true }, { status: 202 })
+  } })
+  await request('/api/admin/relay', { enabled: true, token: `shipos_relay_${'b'.repeat(43)}` })
+  app.ingest(packet('test-world-01', 1))
+  app.ingest(packet('test-world-01', 2))
+  app.ingest(packet('test-world-01', 3))
+  assert.deepEqual(uploads.map(value => value.sequence), [1])
+  finishFirst()
+  for (let attempt = 0; attempt < 200 && uploads.length < 2; attempt++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.deepEqual(uploads.map(value => value.sequence), [1, 3])
+})
+
+test('hosted relay retries the final packet after a network failure without needing a new game packet', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  let attempts = 0
+  const { app, request } = await fixture(t, { relayFetch: async () => {
+    attempts++
+    if (attempts === 1) throw Error('Temporary network loss')
+    return Response.json({ accepted: true }, { status: 202 })
+  } })
+  await request('/api/admin/relay', { enabled: true, token: `shipos_relay_${'c'.repeat(43)}` })
+  app.ingest(packet())
+  for (let attempt = 0; attempt < 50 && !app.status().relay.error.includes('Temporary network loss'); attempt++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(attempts, 1)
+  assert.match(app.status().relay.error, /Temporary network loss/)
+  t.mock.timers.tick(15_001)
+  for (let attempt = 0; attempt < 200 && !app.status().relay.connected; attempt++) await new Promise(resolve => setTimeout(resolve, 10))
+  assert.equal(attempts, 2)
+  assert.equal(app.status().relay.connected, true)
+  assert.equal(app.status().relay.error, '')
+})
+
+test('disabling the hosted relay cancels queued uploads and ignores a late response', async t => {
+  let finishUpload
+  let signal
+  let attempts = 0
+  const { app, request } = await fixture(t, { relayFetch: async (_url, options) => {
+    signal = options.signal
+    attempts++
+    await new Promise(resolve => { finishUpload = resolve })
+    return Response.json({ accepted: true }, { status: 202 })
+  } })
+  await request('/api/admin/relay', { enabled: true, token: `shipos_relay_${'d'.repeat(43)}` })
+  app.ingest(packet('test-world-01', 1))
+  app.ingest(packet('test-world-01', 2))
+  await request('/api/admin/relay', { enabled: false })
+  assert.equal(signal.aborted, true)
+  finishUpload()
+  await new Promise(resolve => setTimeout(resolve, 1100))
+  assert.equal(attempts, 1)
+  assert.equal(app.status().relay.connected, false)
+  assert.equal(app.status().relay.lastSuccessAt, null)
+})

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BetaNotice, MissionStart } from './LocalApp'
+import { InstallerDownload, ModDownloads, appVersion, modDownload } from './ModDownloads'
 import { ShipOSPage } from './ShipOSPage'
 import { initializeLocalState, localApi } from './localState'
 import type { LocalSession, WorldState } from './localState'
@@ -32,6 +33,7 @@ function HostedAccess({ session }: { session: LocalSession }) {
     try { await fn(); await refreshDevices() } catch (error) { setMessage((error as Error).message) } finally { setBusy(false) }
   }
   return <div className="betaSettings">
+    <ModDownloads />
     <section className="betaSettingsSection">
       <h3>WordPress access</h3>
       <p>Signed in as <strong>{session.displayName || 'an Echoboard member'}</strong>.</p>
@@ -74,19 +76,19 @@ export function HostedApp() {
   const readOnly = ready?.session.role !== 'admin'
   const hasTelemetrySnapshot = Boolean(status?.telemetry.stamp)
   const telemetryStatusLabel = status?.telemetry.connected
-    ? 'Game connected'
+    ? 'Live broadcast'
     : hasTelemetrySnapshot ? 'Last known' : readOnly ? 'Read only' : 'Administrator'
   const telemetryDetail = status?.telemetry.connected
-    ? 'Secure telemetry relay live'
+    ? 'Game broadcasting · map updates automatically every 2 seconds'
     : hasTelemetrySnapshot
       ? `Map showing last known telemetry · ${new Date(status?.telemetry.receivedAt || status!.telemetry.stamp!).toLocaleString()}`
       : ready?.session.role === 'admin' ? 'Waiting for the first gaming PC relay packet' : 'No telemetry snapshot has been received yet'
   return <>
-    <header className="betaHeader"><a href="/" className="betaBrand" aria-label="ShipOS home">SHIP<span>OS</span><small>HOSTED BETA</small></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Storytelling <small>RP beta</small></button></nav><span className={`betaConnection ${status?.telemetry.connected ? 'live' : hasTelemetrySnapshot ? 'snapshot' : ''}`}>{telemetryStatusLabel}</span></header>
+    <header className="betaHeader"><a href="/" className="betaBrand" aria-label="ShipOS home">SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>HOSTED BETA · v{appVersion}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Mission control</button></nav>{ready && <div className="betaHeaderDownloads"><InstallerDownload /><a className="betaModDownload" href={modDownload} download>Mod ZIP ↓</a></div>}<span className={`betaConnection ${status?.telemetry.connected ? 'live' : hasTelemetrySnapshot ? 'snapshot' : ''}`}>{telemetryStatusLabel}</span></header>
     {ready ? <>
       <div className="betaStatus"><span>{status?.worldName || ready.world.name}</span><span>{telemetryDetail}</span></div>
       {page === 'story' && <MissionStart viewer={readOnly} />}
-      <ShipOSPage readOnly={readOnly} worldId={ready.world.worldId} telemetrySource="hosted" experience={page === 'telemetry' ? 'navigation' : 'console'} configuration={<HostedAccess session={ready.session} />} />
+      <ShipOSPage readOnly={readOnly} worldId={ready.world.worldId} telemetrySource="hosted" telemetryLive={Boolean(status?.telemetry.connected)} experience={page === 'telemetry' ? 'navigation' : 'console'} configuration={<HostedAccess session={ready.session} />} />
     </> : <section className="betaMission"><h1>{error ? 'ShipOS could not open' : 'Checking your Echoboard account…'}</h1><p>{error || 'WordPress is confirming your session.'}</p>{error && <><a className="betaPrimary" href="/auth/start">Try WordPress again</a> <a href="https://echoboardhq.com/">Return to Echoboard HQ</a></>}</section>}
     <footer className="betaFooter">Free &amp; open source · MIT · Echoboard HQ WordPress access · Hosted records</footer>
     <BetaNotice />

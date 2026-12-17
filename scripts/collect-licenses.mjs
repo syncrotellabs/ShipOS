@@ -19,7 +19,7 @@ function collect(name, from) {
   seen.add(identity)
   const licenses = fs.readdirSync(directory).filter(file => /^(licen[sc]e|copying|notice)([.-]|$)/i.test(file))
   if (!licenses.length) throw Error(`Missing license for ${identity}`)
-  for (const file of licenses) fs.copyFileSync(path.join(directory, file), path.join(target, identity.replaceAll('/', '-') + '-' + file + '.txt'))
+  for (const file of licenses) fs.writeFileSync(path.join(target, identity.replaceAll('/', '-') + '-' + file + '.txt'), fs.readFileSync(path.join(directory, file), 'utf8').replace(/\r\n/g, '\n').trimEnd() + '\n')
   for (const dependency of Object.keys(pkg.dependencies || {})) collect(dependency, directory)
 }
 const pkg = require('../package.json')

@@ -14,6 +14,10 @@ The hosted build is separate from the Windows/local Space Engineers companion. I
 
 ## Build and install
 
+Production deployments for `shipos.echoboardhq.com` use the configured EchoDeploy framework. `pnpm build:hosted` regenerates the versioned mod ZIP, gaming-PC collector ZIP, compatibility mod ZIP, checksums, and release manifest before copying them into `dist`. The header links directly to the current mod; **Configuration → Gaming PC downloads** includes installation steps and the collector. Downloads retain the site's WordPress sign-in requirement; API access rules are unchanged.
+
+Run `pnpm installer` with the .NET SDK and curl available to build the offline Windows x64 installer on Linux or Windows. It verifies a pinned official Node binary, builds the local (not hosted) app payload, and compiles the existing WinForms setup against Microsoft's .NET Framework 4.8 references. Outputs remain in ignored `.release/<version>/`; no credential or game save is packaged. The hosted build stages only verified artifacts and rejects an installer whose input-source hash has changed. Without an installer artifact, its download button is hidden. Build the installer before EchoDeploy, and restore `pnpm build` afterward if a local app is running from `dist`.
+
 1. Install Node.js 24 and pnpm 11 on the Linux host.
 2. Clone this repository to `/opt/shipos/app`, then run `pnpm install --frozen-lockfile` and `pnpm build:hosted`.
 3. Create a dedicated `shipos` service account and writable `/var/lib/shipos` directory.
@@ -35,7 +39,9 @@ The hosted build is separate from the Windows/local Space Engineers companion. I
 2. Open ShipOS Configuration, enter a recognizable gaming-PC label, and choose **Create relay key**.
 3. Copy the key immediately; the website cannot reveal it later.
 4. On the gaming PC, open local ShipOS Configuration, paste the key under **Optional Echoboard telemetry relay**, and choose **Enable secure relay**.
-5. Confirm that the local status becomes **Connected** and that the hosted Telemetry page shows the game world. No inbound firewall or router rule is needed.
+5. Confirm that the local status becomes **Connected** and that the hosted Telemetry page shows **Live broadcast** and the game world. No inbound firewall or router rule is needed.
+
+Once connected, leave the local helper or gaming-PC collector running. The website refreshes telemetry every two seconds for signed-in viewers and immediately refreshes when a browser tab becomes visible or its network returns. If the game pauses or closes, the website keeps the final map position and changes to **Last known**; fresh packets automatically resume the live display. The local helper retains the latest unsent packet and retries interrupted uploads without waiting for another game packet.
 
 The relay is off by default. Uploaded packets may contain world/ship names, coordinates, systems status, nearby contacts, and saved GPS names and coordinates. Storytelling records and Ollama prompts are not uploaded. Disable locally to erase the raw local key; revoke the device on the hosted page to reject future uploads. Hosted telemetry retention is bounded to 1,000 packets and 32 MB.
 

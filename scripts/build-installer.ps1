@@ -16,7 +16,7 @@ $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 New-Item -ItemType Directory -Path $stageRuntime -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot 'dist') -Destination $stage -Recurse
 Compress-Archive -LiteralPath (Join-Path $repoRoot 'public\shipos\addons\shipos-local-telemetry-mod\ShipOSLocalTelemetry'),(Join-Path $repoRoot 'public\shipos\addons\shipos-local-telemetry-mod\README.md'),(Join-Path $repoRoot 'public\shipos\addons\shipos-local-telemetry-mod\install-shipos-local-telemetry-mod.cmd') -DestinationPath (Join-Path $stage 'dist\shipos\addons\shipos-local-telemetry-mod.zip') -CompressionLevel Optimal -Force
-foreach ($name in @('server.mjs','game-bridge.mjs','validate.mjs','state-schema.json','helper.ps1','configure-saves.ps1')) { Copy-Item -LiteralPath (Join-Path $repoRoot ('runtime\' + $name)) -Destination $stageRuntime }
+foreach ($name in @('server.mjs','game-bridge.mjs','crew-commands.mjs','validate.mjs','state-schema.json','helper.ps1','configure-saves.ps1')) { Copy-Item -LiteralPath (Join-Path $repoRoot ('runtime\' + $name)) -Destination $stageRuntime }
 Copy-Item -LiteralPath (Join-Path $repoRoot 'installer\Launch-ShipOS.cmd') -Destination (Join-Path $stage 'Launch-ShipOS.cmd')
 Copy-Item -LiteralPath $NodePath -Destination (Join-Path $stageRuntime 'node.exe')
 Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE'),(Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md'),(Join-Path $repoRoot 'README.md'),(Join-Path $repoRoot 'REQUIREMENTS.md'),(Join-Path $repoRoot 'PRIVACY.md'),(Join-Path $repoRoot 'SECURITY.md'),(Join-Path $repoRoot 'SUPPORT.md') -Destination $stage
@@ -28,13 +28,13 @@ New-Item -ItemType Directory -Path (Join-Path $stage 'mod') -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot 'public\shipos\addons\shipos-local-telemetry-mod\ShipOSLocalTelemetry') -Destination (Join-Path $stage 'mod') -Recurse
 # The installed uninstaller uses the same validated removal path without embedding
 # another copy of the 50+ MB application payload.
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ('/resource:' + (Join-Path $repoRoot 'LICENSE') + ',ShipOS.License') ('/out:' + (Join-Path $stage 'Uninstall.exe')) (Join-Path $repoRoot 'installer\Setup.cs')
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Security.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ('/resource:' + (Join-Path $repoRoot 'LICENSE') + ',ShipOS.License') ('/out:' + (Join-Path $stage 'Uninstall.exe')) (Join-Path $repoRoot 'installer\Setup.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Installed uninstaller compilation failed.' }
 $zip = Join-Path $outputRoot ('ShipOS-' + $releaseVersion + '-portable.zip')
 if (Test-Path -LiteralPath $zip) { throw 'Output already exists. Choose a fresh output directory so prior builds are preserved.' }
 Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
 $exe = Join-Path $outputRoot ('ShipOS-' + $releaseVersion + '-Setup.exe')
-& $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ('/resource:' + $zip + ',ShipOS.Payload') ('/resource:' + (Join-Path $repoRoot 'LICENSE') + ',ShipOS.License') ('/out:' + $exe) (Join-Path $repoRoot 'installer\Setup.cs')
+& $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Security.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:Microsoft.CSharp.dll /reference:System.IO.Compression.dll /reference:System.IO.Compression.FileSystem.dll ('/resource:' + $zip + ',ShipOS.Payload') ('/resource:' + (Join-Path $repoRoot 'LICENSE') + ',ShipOS.License') ('/out:' + $exe) (Join-Path $repoRoot 'installer\Setup.cs')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 $uninstaller = Join-Path $outputRoot ('ShipOS-' + $releaseVersion + '-Uninstall.exe')
 & $csc /nologo /target:winexe /platform:x64 /optimize+ /reference:System.Windows.Forms.dll ('/out:' + $uninstaller) (Join-Path $repoRoot 'installer\UninstallLauncher.cs')

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { crewCommandName, crewResultName, serializeCrewEnvelope } from './crew-commands.mjs'
 
 const telemetryName = 'ShipOSLocalTelemetry.latest.json'
 const chatRequestName = 'ShipOSLocalTelemetry.chat-request.txt'
@@ -72,9 +73,12 @@ export async function runGameBridge(config, options = {}) {
   const log = options.log || console.log
   const report = options.error || console.error
   const signal = options.signal
+  const status = options.status || (() => {})
   const telemetryFile = path.join(config.storageDir, telemetryName)
   const chatRequestFile = path.join(config.storageDir, chatRequestName)
   const chatReplyFile = path.join(config.storageDir, chatReplyName)
+  const crewCommandFile = path.join(config.storageDir, crewCommandName)
+  const crewResultFile = path.join(config.storageDir, crewResultName)
   await mkdir(config.storageDir, { recursive: true })
   let sentTelemetry = ''
   let acknowledgedReply = ''
@@ -87,9 +91,11 @@ export async function runGameBridge(config, options = {}) {
       const telemetrySource = await readBounded(telemetryFile, 2_000_000)
       const telemetryFingerprint = telemetrySource ? fingerprint(telemetrySource) : ''
       const chatSource = await readBounded(chatRequestFile, 16_000)
-      const body = {}
+      const crewSource = await readBounded(crewResultFile, 4096)
+      const body = { commandProtocol: 1 }
       if (telemetrySource && telemetryFingerprint !== sentTelemetry) body.telemetry = JSON.parse(telemetrySource)
       if (chatSource) body.chatRequest = parseEnvelope(chatSource)
+      if (crewSource) body.crewResult = parseEnvelope(crewSource)
       if (acknowledgedReply) body.ackReplyId = acknowledgedReply
       const response = await request(config.url, {
         method: 'POST',
@@ -101,6 +107,11 @@ export async function runGameBridge(config, options = {}) {
       if (!response.ok) throw Error(result.error || `ShipOS returned HTTP ${response.status}.`)
       if (body.telemetry) sentTelemetry = telemetryFingerprint
       if (body.chatRequest && result.acceptedChat) await removeIfPresent(chatRequestFile)
+      if (body.crewResult && result.acceptedCrewResult && await readBounded(crewResultFile, 4096) === crewSource) await removeIfPresent(crewResultFile)
+      if (result.crewCommand) {
+        await writeFile(crewCommandFile + '.tmp', serializeCrewEnvelope(result.crewCommand), 'utf8')
+        await rename(crewCommandFile + '.tmp', crewCommandFile)
+      }
       if (acknowledgedReply && !result.reply) acknowledgedReply = ''
       if (result.reply) {
         await writeReply(chatReplyFile, result.reply)
@@ -108,10 +119,12 @@ export async function runGameBridge(config, options = {}) {
       }
       if (lastError) log('ShipOS game bridge reconnected.')
       lastError = ''
+      await status({ connected: true, checkedAt: new Date().toISOString() })
     } catch (error) {
       const message = String(error?.message || error)
       if (message !== lastError && error?.name !== 'AbortError') report(`ShipOS game bridge: ${message}`)
       lastError = message
+      await status({ connected: false, checkedAt: new Date().toISOString() })
     }
     if (!signal?.aborted) await new Promise(resolve => setTimeout(resolve, intervalMs))
   }
@@ -136,7 +149,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else {
       const controller = new AbortController()
       for (const name of ['SIGINT', 'SIGTERM']) process.once(name, () => controller.abort())
-      await runGameBridge(config, { signal: controller.signal })
+      const statusFile = process.env.SHIPOS_BRIDGE_STATUS_FILE
+      const status = async value => {
+        if (!statusFile) return
+        try {
+          await writeFile(statusFile + '.tmp', JSON.stringify(value))
+          await rename(statusFile + '.tmp', statusFile)
+        } catch { /* A tray indicator failure must not interrupt the game bridge. */ }
+      }
+      await runGameBridge(config, { signal: controller.signal, status })
     }
   } catch (error) {
     console.error(error.message)

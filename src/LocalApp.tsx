@@ -18,7 +18,7 @@ type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: 
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
 type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
 type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
-const fallbackVersion = '0.2.0-beta.5'
+const fallbackVersion = '0.2.0-beta.6'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
 & .\\public\\shipos\\addons\\shipos-local-telemetry-mod\\install-shipos-local-telemetry-mod.cmd`
@@ -44,9 +44,9 @@ export function BetaNotice() {
   if (accepted) return null
   return <dialog className="betaDialog" ref={dialog} aria-labelledby="beta-title" onCancel={event => event.preventDefault()}>
     <span className="betaEyebrow">Welcome aboard · 0.2 beta</span>
-    <h2 id="beta-title">Your game. Your story.<br />Still a work in progress.</h2>
+    <h2 id="beta-title">Your ship. Your missions.<br />Still a work in progress.</h2>
     <p>ShipOS is a free, open-source companion for local, single-player Space Engineers.</p>
-    <p><strong>Storytelling and AI roleplay are especially experimental.</strong> Fictional messages, missions, accounts, and advice are not live game facts. ShipOS does not control your game.</p>
+    <p><strong>Mission tools and AI advice are experimental.</strong> Plans and ledger entries are not live game facts. NPC deployment is a separate local-only action requiring in-game approval.</p>
     <p>Your records stay on the gaming PC by default. Optional tablet sharing works on your trusted local network; an explicitly enabled Echoboard relay can send game telemetry and GPS coordinates over HTTPS for remote viewing. Optional AI can run on this PC or another computer on your private network.</p>
     <p className="betaMuted">Back up important stories. If telemetry goes stale, the screen shows the last known reading.</p>
     <button autoFocus className="betaPrimary" onClick={() => { localStorage.setItem('shipos-beta-notice-v2', 'accepted'); dialog.current?.close(); setAccepted(true) }}>Got it — let’s play</button>
@@ -57,14 +57,14 @@ export function MissionStart({ viewer }: { viewer: boolean }) {
   const [mission, setMission] = usePersistentState('shipos-mission', { title: '', goal: '', startedAt: '' })
   const [title, setTitle] = useState('')
   const [goal, setGoal] = useState('')
-  if (mission.startedAt) return <section className="betaMission"><span className="betaEyebrow">Current story · player-defined</span><h2>{mission.title}</h2><p>{mission.goal || 'No goal recorded yet. Explore at your own pace.'}</p></section>
+  if (mission.startedAt) return <section className="betaMission"><span className="betaEyebrow">Mission brief · player-defined</span><h2>{mission.title}</h2><p>{mission.goal || 'No goal recorded yet. Explore at your own pace.'}</p></section>
   return <section className="betaMission">
     <span className="betaEyebrow">A clean slate</span><h2>One engineer. A planet. Your next move.</h2>
-    <p>Start from your Star System surface landing. No pre-written crew, wealth, contracts, or voyage. Add those only when they belong in your story.</p>
+    <p>Start from your Star System surface landing. No assumed crew, wealth, or contracts. Record your goals and build a crew as you go.</p>
     <form onSubmit={event => { event.preventDefault(); setMission({ title: title.trim() || 'A new beginning', goal: goal.trim(), startedAt: new Date().toISOString() }) }}>
       <fieldset disabled={viewer}><label>Mission name<input value={title} onChange={event => setTitle(event.target.value)} maxLength={100} placeholder="A new beginning" /></label>
       <label>First small goal<input value={goal} onChange={event => setGoal(event.target.value)} maxLength={500} placeholder="Find shelter, establish power, explore…" /></label>
-      <button className="betaPrimary">Begin this story</button></fieldset>
+      <button className="betaPrimary">Save mission brief</button></fieldset>
     </form>
   </section>
 }
@@ -184,7 +184,7 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
     finally { setBusy(false) }
   }
   const selectedAddress = address || status?.sharing.address || status?.sharing.addresses?.[0] || ''
-  if (!admin) return <section className="betaSettingsSection"><h3>Paired play screen</h3><p>Story read/write is enabled automatically. There is no account or login; changes are saved on the ShipOS host. Sharing, backups, device revocation, and AI configuration stay on that computer.</p></section>
+  if (!admin) return <section className="betaSettingsSection"><h3>Paired play screen</h3><p>Mission read/write is enabled automatically. There is no account or login; changes are saved on the ShipOS host. Sharing, backups, device revocation, and AI configuration stay on that computer.</p></section>
   return <div className="betaSettings">
     <section className="betaSettingsSection"><h3>iPad & local-network sharing</h3>
       <p>Use only a trusted home network. This beta uses local HTTP, not encrypted HTTPS. Never forward its port to the internet.</p>
@@ -197,19 +197,19 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
         const pair = await localApi<{ url: string; expires: number }>('/api/admin/pair', {})
         setQr(await QRCode.toDataURL(pair.url, { width: 320, margin: 2, color: { dark: '#102329', light: '#ffffff' } })); setPairUrl(pair.url); setExpires(pair.expires)
       })}>Generate pairing QR</button></div>
-      {qr && <div className="betaQr">{expires > now ? <><img src={qr} alt="Single-use ShipOS tablet pairing QR" /><p>Scan with an iPad/Android camera, or copy the link to another PC on the same network.<br />Single use · expires in {Math.ceil((expires - now) / 1000)} seconds · story read/write included. No account or login.</p><label>Pairing link<input readOnly value={pairUrl} onFocus={event => event.currentTarget.select()} /></label><button disabled={busy} onClick={() => void navigator.clipboard.writeText(pairUrl).then(() => setMessage('Pairing link copied. Open it once on the other device.')).catch(() => setMessage('Automatic copy was blocked. Select the link above and copy it manually.'))}>Copy pairing link</button></> : <p>This QR has expired. Generate a new one.</p>}</div>}
+      {qr && <div className="betaQr">{expires > now ? <><img src={qr} alt="Single-use ShipOS tablet pairing QR" /><p>Scan with an iPad/Android camera, or copy the link to another PC on the same network.<br />Single use · expires in {Math.ceil((expires - now) / 1000)} seconds · mission read/write included. No account or login.</p><label>Pairing link<input readOnly value={pairUrl} onFocus={event => event.currentTarget.select()} /></label><button disabled={busy} onClick={() => void navigator.clipboard.writeText(pairUrl).then(() => setMessage('Pairing link copied. Open it once on the other device.')).catch(() => setMessage('Automatic copy was blocked. Select the link above and copy it manually.'))}>Copy pairing link</button></> : <p>This QR has expired. Generate a new one.</p>}</div>}
       <p className="betaMuted">If Safari cannot connect, check Windows Firewall and Wi-Fi client isolation. Allow ShipOS only on a trusted private network. No public-network rule is installed automatically.</p>
-      {devices.map(device => <div className="betaDevice" key={device.id}><span>{device.label}</span><b>Story read + write</b><button onClick={() => void act(async () => { await localApi('/api/admin/devices', { id: device.id, revoke: true }) })}>Revoke</button></div>)}
+      {devices.map(device => <div className="betaDevice" key={device.id}><span>{device.label}</span><b>Mission read + write</b><button onClick={() => void act(async () => { await localApi('/api/admin/devices', { id: device.id, revoke: true }) })}>Revoke</button></div>)}
     </section>
     <section className="betaSettingsSection"><h3>Optional private-network AI</h3><p>Ollama can run on this ShipOS computer or another computer on the same trusted private network. ShipOS accepts only <code>127.0.0.1</code> or a private IPv4 address and always uses port <code>11434</code>; public hosts and arbitrary URLs are rejected.</p>
       <label>AI computer IPv4 address<input value={aiHost} onChange={event => setAiHost(event.target.value)} placeholder="127.0.0.1 or 192.168.1.50" inputMode="decimal" maxLength={15} /></label>
       <label>Installed Ollama model name<input value={model} onChange={event => setModel(event.target.value)} placeholder="Exact model name installed on the AI computer" maxLength={160} /></label>
-      <div className="betaActions"><button disabled={busy || !model.trim() || !aiHost.trim()} onClick={() => void act(async () => { await localApi('/api/admin/ai', { model: model.trim(), host: aiHost.trim(), enabled: true }); setMessage('Private-network AI enabled. Switch to Storytelling to use it.'); window.dispatchEvent(new Event('shipos:ai-settings')) })}>Enable AI computer</button><button disabled={busy} onClick={() => void act(async () => { await localApi('/api/admin/ai', { model: model.trim(), host: aiHost.trim() || '127.0.0.1', enabled: false }); window.dispatchEvent(new Event('shipos:ai-settings')) })}>Disable AI</button></div>
+      <div className="betaActions"><button disabled={busy || !model.trim() || !aiHost.trim()} onClick={() => void act(async () => { await localApi('/api/admin/ai', { model: model.trim(), host: aiHost.trim(), enabled: true }); setMessage('Private-network AI enabled. Open Mission control → Assistant & comms to use it.'); window.dispatchEvent(new Event('shipos:ai-settings')) })}>Enable AI computer</button><button disabled={busy} onClick={() => void act(async () => { await localApi('/api/admin/ai', { model: model.trim(), host: aiHost.trim() || '127.0.0.1', enabled: false }); window.dispatchEvent(new Event('shipos:ai-settings')) })}>Disable AI</button></div>
       <p className="betaMuted">Remote prompts travel as unencrypted HTTP inside your LAN. Restrict Ollama and TCP 11434 to the trusted Private network—never port-forward it.</p>
     </section>
     <section className="betaSettingsSection"><h3>Remote gaming-PC bridge</h3>
       <p>Run Space Engineers on another Windows computer while ShipOS and Ollama stay here. The bundled collector sends telemetry to this app and carries ShipOS chat replies back to the game over your trusted private network.</p>
-      <p><strong>The bridge can exchange telemetry and local ShipOS chat text only.</strong> Its key does not grant story, settings, block control, inventory, save, or hosted-relay access.</p>
+      <p><strong>The bridge exchanges telemetry, local chat, and explicitly approved AiEnabled crew-spawn and sandbox-credit requests.</strong> Its key does not grant story, settings, block control, inventory, save, or hosted-relay access.</p>
       <ol className="betaSteps">
         <li>On the Windows gaming PC, install Node.js 24, open PowerShell, and run the first-time setup commands below.</li>
         <li>Close Space Engineers, add <strong>ShipOSLocalTelemetry</strong> to the save's Mods list, and reload that world.</li>
@@ -234,7 +234,7 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS displays</h3>
       <p>Rename an LCD text panel so its name contains <code>[SHIPOS]</code>. Put <code>location</code> on the first line of that panel's Custom Data to show its grid's current XYZ position, rounded to two decimal places and refreshed every two seconds.</p>
-      <p className="betaMuted">LCD commands run locally in mod 2026.11.13.2. They do not require Ollama, in-game chat, the gaming-PC bridge, or a programmable block. Close Space Engineers, reinstall the bundled mod, and reload the world after updating.</p>
+      <p className="betaMuted">LCD commands run locally in mod 2026.12.16.1. This version also improves hostile-grid IFF by using Space Engineers' block relationship results before faction fallback. It does not require Ollama, in-game chat, the gaming-PC bridge, or a programmable block. Close Space Engineers, reinstall the bundled mod, and reload the world after updating.</p>
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS comms</h3>
       <p>Opt in to a local chat bridge between the bundled Space Engineers mod and your configured Ollama model. In game, type <code>/shipos status</code>, <code>/shipos &lt;message&gt;</code>, or <code>@ShipOS &lt;message&gt;</code>. Replies appear as ShipOS chat messages.</p>
@@ -258,9 +258,9 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
       })}>Disable &amp; forget key</button></div>
       <p className="betaMuted">Status: {status?.relay.connected ? 'Connected' : status?.relay.enabled ? status.relay.error || 'Waiting for the hosted service' : 'Off'}{status?.relay.lastSuccessAt ? ` · last upload ${new Date(status.relay.lastSuccessAt).toLocaleString()}` : ''}. Relay keys are created and revoked by a WordPress administrator at {status?.relay.url || 'https://shipos.echoboardhq.com'}.</p>
     </section>
-    <section className="betaSettingsSection"><h3>Story data & recovery</h3><p>SQLite database on this PC. Each identified game world has separate story records. Reset and restore create a local snapshot first; the newest 30 snapshots are kept.</p>
+    <section className="betaSettingsSection"><h3>Mission data & recovery</h3><p>SQLite database on this PC. Each identified game world has separate mission records. Reset and restore create a local snapshot first; the newest 30 snapshots are kept.</p>
       <p className="betaMuted">{status?.dataDir}</p>
-      <div className="betaActions"><a href="/api/admin/backup" download>Download story backup</a><button onClick={downloadRecovery}>Download unsaved draft</button>
+      <div className="betaActions"><a href="/api/admin/backup" download>Download mission backup</a><button onClick={downloadRecovery}>Download unsaved draft</button>
       <label className="betaFile">Restore backup<input type="file" accept=".json,application/json" onChange={event => { const file = event.target.files?.[0]; if (!file) return; void act(async () => {
         if (file.size > 13000000) throw Error('Backup exceeds the 13 MB limit.')
         const backup = JSON.parse(await file.text())
@@ -268,10 +268,10 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
         await synchronize(); const state = await localApi<WorldState>('/api/state')
         await localApi('/api/admin/restore', { backup, worldId: state.worldId, expectedRevision: state.revision }); window.location.reload()
       }) }} /></label></div>
-      <details><summary>Start over in this world</summary><p>Clears ShipOS story records only, not your Space Engineers save or old browser profile.</p><label>Type NEW MISSION<input value={resetText} onChange={event => setResetText(event.target.value)} /></label><button className="betaDanger" disabled={busy || resetText !== 'NEW MISSION'} onClick={() => void act(async () => {
+      <details><summary>Start over in this world</summary><p>Clears ShipOS mission records only, not your Space Engineers save or old browser profile.</p><label>Type NEW MISSION<input value={resetText} onChange={event => setResetText(event.target.value)} /></label><button className="betaDanger" disabled={busy || resetText !== 'NEW MISSION'} onClick={() => void act(async () => {
         await synchronize(); const state = await localApi<WorldState>('/api/state')
         await localApi('/api/admin/reset', { confirm: resetText, worldId: state.worldId, expectedRevision: state.revision }); window.location.reload()
-      })}>Back up & reset story</button></details>
+      })}>Back up & reset missions</button></details>
     </section>
     {message && <p role="status" className="betaNotice">{message}</p>}
   </div>
@@ -304,11 +304,11 @@ export function App() {
   }, [])
   const worldLabel = status?.worldName || ready?.world.name || 'Star System — awaiting world identity'
   return <>
-    <header className={`betaHeader${page === 'telemetry' ? ' telemetry' : ''}`}><a href="/" className="betaBrand" aria-label={`ShipOS local beta version ${status?.version || fallbackVersion}; ${worldLabel}`}>SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>LOCAL BETA · v{status?.version || fallbackVersion}</small><small>{worldLabel}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Storytelling <small>RP beta</small></button></nav><button type="button" className="betaTerminalToggle" aria-label="Toggle AI terminal" aria-expanded={terminalOpen} title="AI terminal · press the tilde key" onClick={() => setTerminalOpen(current => !current)}>~</button><span className={`betaConnection ${status?.telemetry.connected ? 'live' : ''}`}>{status?.telemetry.connected ? 'Game connected' : 'Waiting / stale'}</span></header>
+    <header className={`betaHeader${page === 'telemetry' ? ' telemetry' : ''}`}><a href="/" className="betaBrand" aria-label={`ShipOS local beta version ${status?.version || fallbackVersion}; ${worldLabel}`}>SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>LOCAL BETA · v{status?.version || fallbackVersion}</small><small>{worldLabel}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Mission control</button></nav><button type="button" className="betaTerminalToggle" aria-label="Toggle AI terminal" aria-expanded={terminalOpen} title="AI terminal · press the tilde key" onClick={() => setTerminalOpen(current => !current)}>~</button><span className={`betaConnection ${status?.telemetry.connected ? 'live' : ''}`}>{status?.telemetry.connected ? 'Game connected' : 'Waiting / stale'}</span></header>
     {ready ? <>
       {page === 'story' && <div className="betaStatus"><span>{worldLabel}</span><span>{ready.session.role === 'editor' ? 'Paired play screen' : 'ShipOS host console'}</span></div>}
-      {(!status?.telemetry.stableWorldIdentity || status.worldId !== ready.world.worldId) && <p className={`betaNotice${page === 'telemetry' ? ' telemetry' : ''}`}>{status?.worldId !== ready.world.worldId && status ? 'World changed. Reload to open its separate records.' : 'Waiting for stable world identity. Enable the bundled telemetry mod and reload your world. Until then, records belong to an unassigned local profile.'}</p>}
-      {page === 'story' && <MissionStart viewer={false} />}
+      {(!status?.telemetry.stableWorldIdentity || status.worldId !== ready.world.worldId) && <p className={`betaNotice${page === 'telemetry' ? ' telemetry' : ''}`}>{status?.worldId !== ready.world.worldId && status ? 'World changed. Reload to open its separate records.' : ready.world.worldId !== 'unassigned-world' ? 'Waiting for fresh game telemetry. Your last selected world’s records remain available; game actions stay disabled until the current world is confirmed.' : 'Waiting for stable world identity. Enable the bundled telemetry mod and reload your world. Until then, records belong to an unassigned local profile.'}</p>}
+      {page === 'story' && <details className="betaConfiguration"><summary>Mission brief & long-term goal</summary><MissionStart viewer={false} /></details>}
       <ShipOSPage readOnly={false} worldId={ready.world.worldId} experience={page === 'telemetry' ? 'navigation' : 'console'}
         configuration={<LocalSettings session={ready.session} status={status} refresh={refresh} />} />
     </> : <section className="betaMission"><h1>{error ? 'Let’s reconnect ShipOS' : 'Opening your local console…'}</h1><p>{error || 'Connecting to the helper on the ShipOS host.'}</p>{error && <><p>On a tablet, generate a fresh pairing QR on the ShipOS host. On that computer, launch ShipOS from its shortcut.</p><button onClick={() => window.location.reload()}>Retry</button></>}</section>}

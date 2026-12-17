@@ -6,8 +6,18 @@ using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Security.Cryptography;
 using System.Windows.Forms;
 using Microsoft.Win32;
+
+[assembly: AssemblyTitle("ShipOS Setup")]
+[assembly: AssemblyCompany("syncrotellabs")]
+[assembly: AssemblyProduct("ShipOS")]
+[assembly: AssemblyVersion("0.2.0.6")]
+[assembly: AssemblyFileVersion("0.2.0.6")]
+[assembly: AssemblyInformationalVersion("0.2.0-beta.6")]
 
 // Per-user, offline installer. No elevation, downloaded code, or firewall changes.
 // Express setup safely enables the local telemetry mod in the latest save with a retained backup.
@@ -18,7 +28,7 @@ internal static class Setup
     private static readonly string NormalRoot = Path.Combine(Local, "Programs", "ShipOS");
     private static readonly string DataRoot = Path.Combine(Local, "ShipOS");
     private const string Marker = ".shipos-install-v1";
-    private const string Version = "0.2.0-beta.5";
+    private const string Version = "0.2.0-beta.6";
     private static string InstallRoot = NormalRoot;
     private static bool TestMode;
     private static bool Quiet;
@@ -31,6 +41,9 @@ internal static class Setup
     private static int Step;
     private static bool Installing, Complete;
     private static bool InstallModOption = true, AutoConfigureOption = true, DesktopOption = true, StartupOption = true, LaunchOption = true;
+    private static bool RemoteGamePc;
+    private static string BridgeUrl = "", BridgeToken = "";
+    private static string BridgeFile { get { return Path.Combine(DataRoot, "Data", "bridge-connection.txt"); } }
 
     [STAThread]
     public static int Main(string[] args)
@@ -71,6 +84,7 @@ internal static class Setup
 
     private static void BuildWizard()
     {
+        RemoteGamePc = File.Exists(BridgeFile);
         if (Directory.Exists(NormalRoot) && File.Exists(Path.Combine(NormalRoot, Marker)))
         {
             DesktopOption = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "ShipOS.lnk"));
@@ -152,6 +166,11 @@ internal static class Setup
         catch { }
         return "4.x (setup is running)";
     }
+    private static bool DotNetReady()
+    {
+        try { using (RegistryKey key = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full")) return key != null && Convert.ToInt32(key.GetValue("Release", 0)) >= 528040; }
+        catch { return false; }
+    }
 
     private static void OpenHelp(string url)
     {
@@ -173,9 +192,18 @@ internal static class Setup
     private static void RenderWelcome()
     {
         AddTitle("Install ShipOS", "The recommended setup is automatic, local, and reversible.");
-        AddText("Express setup installs the app, bundled Node runtime, tray helper, shortcuts, and telemetry mod; enables telemetry for the most recently played local save; starts ShipOS with Windows; and opens the app when finished.", 112, 82, 10, Window.ForeColor);
-        AddText("Before changing a save, ShipOS keeps the original configuration and checkpoint under its local save-backups folder. New saves are enabled after Space Engineers closes, ready for their next session.", 202, 76, 10, Color.FromArgb(183, 207, 210));
-        AddText("If the game is open, setup will not touch its active files. Exit and reopen the game once when convenient—the helper finishes configuration after the game closes. No account, subscription, or downloaded prerequisite is required. The optional Echoboard telemetry relay stays off until configured later.", 287, 76, 9, Color.FromArgb(236, 205, 156));
+        AddText("One package: app, Node runtime, collector, tray helper, shortcuts and current telemetry mod. No Git, terminal window or separate Node install is needed.", 103, 52, 10, Window.ForeColor);
+        AddChoice("Gaming PC: connect to ShipOS running on my other computer", 161, RemoteGamePc, true, value => { RemoteGamePc = value; RenderStep(); });
+        if (RemoteGamePc)
+        {
+            AddText("Paste the connection command from the OTHER computer's local ShipOS Configuration > Remote gaming-PC bridge. It is read as text, never executed.", 198, 46, 9, Window.ForeColor);
+            var connection = new TextBox { Location = new Point(8, 249), Size = new Size(640, 30), UseSystemPasswordChar = true, Text = BridgeToken.Length > 0 ? "--url \"" + BridgeUrl + "\" --token \"" + BridgeToken + "\"" : "" };
+            connection.TextChanged += delegate { ParseConnection(connection.Text); };
+            Content.Controls.Add(connection);
+            AddText(File.Exists(BridgeFile) ? "Leave blank to keep the saved connection. Updates preserve its Windows-user-encrypted key." : "One-time pairing is required. The key is encrypted for your Windows user and is never bundled in downloads.", 286, 42, 9, Color.FromArgb(236, 205, 156));
+        }
+        else AddText("Installs the local app, enables telemetry in the latest local save with a backup, and starts the helper with Windows. Existing missions and settings are kept. Optional Ollama and hosted relay connections are configured in the app.", 204, 100, 10, Window.ForeColor);
+        AddText("Save and close Space Engineers before installing. If it is open, save configuration waits until it closes; reload the world to activate the mod. No firewall changes.", 331, 38, 8, Color.FromArgb(153, 182, 190));
         AddSmallButton("Advanced options", 8, 371, 150, delegate { Step = 1; RenderStep(); });
         Next.Text = "Install ShipOS"; Next.Enabled = true;
     }
@@ -195,7 +223,7 @@ internal static class Setup
         AddSmallButton("Microsoft .NET help", 165, 371, 160, delegate { OpenHelp("https://dotnet.microsoft.com/download/dotnet-framework"); });
         AddSmallButton("PowerShell help", 334, 371, 145, delegate { OpenHelp("https://learn.microsoft.com/powershell/module/microsoft.powershell.core/about/about_windows_powershell_5.1"); });
         AddSmallButton("Firewall help", 488, 371, 145, delegate { OpenHelp("https://support.microsoft.com/windows/security/firewall/risks-of-allowing-apps-through-windows-firewall"); });
-        Next.Text = "Next >"; Next.Enabled = supportedWindows && powershell && freeMb >= 250;
+        Next.Text = "Next >"; Next.Enabled = supportedWindows && DotNetReady() && powershell && freeMb >= 250;
     }
 
     private static void RenderComponents()
@@ -226,9 +254,9 @@ internal static class Setup
     private static void RenderFinished()
     {
         AddTitle("ShipOS is installed", "The helper, runtime, shortcuts, and selected telemetry files are ready.");
-        AddText("ShipOS is ready. Start Space Engineers normally and open the most recently played local save—the telemetry mod has been enabled automatically. If the game was running during setup, exit and reopen it once so the helper can finish safely. Future local saves are configured after the game closes.\n\nFor another PC, iPad, or Android device, use the tray pairing QR/link on the same trusted network. Paired play screens can read and write Storytelling immediately.", 108, 175, 10, Window.ForeColor);
+        AddText(RemoteGamePc ? "The gaming-PC collector is configured and managed by the tray helper. Stop any old manually started collector so only one collector is running. Keep ShipOS running on your other computer.\n\nStart Space Engineers and reload the world. The local mod feeds your existing ShipOS app; that app retains its missions, AI configuration and optional hosted relay. No separate terminal or Node installation is needed." : "ShipOS is ready. Start Space Engineers normally and reload the latest local save. Selected automatic save setup keeps backups and waits until the game closes.\n\nFor another PC, iPad, or Android device, use the tray pairing QR/link on the same trusted network. Paired play screens can read and write Mission control immediately.", 108, 175, 10, Window.ForeColor);
         AddText("Uninstall: Start > ShipOS > Uninstall ShipOS, or Windows Installed apps. Story data and the game mod are retained so uninstall is recoverable. Local sharing is unencrypted HTTP; use only trusted private Wi-Fi/LAN and never port-forward it.", 279, 82, 9, Color.FromArgb(236, 205, 156));
-        AddText("Storytelling and optional AI roleplay are beta fiction. Back up anything important from Configuration.", 370, 35, 9, Color.FromArgb(183, 207, 210));
+        AddText("AiEnabled and Ollama are not installed by ShipOS. NPC and credit requests still require in-game approval.", 370, 35, 9, Color.FromArgb(183, 207, 210));
         Next.Text = "Finish"; Next.Enabled = true; Back.Enabled = false; Cancel.Enabled = false;
         Status.Text = "Installation complete  ·  " + InstallRoot;
     }
@@ -238,17 +266,19 @@ internal static class Setup
         if (Step == 4) { Window.Close(); return; }
         if (Step == 0)
         {
+            if (!ConnectionReady()) return;
             string reason;
             if (!PrerequisitesReady(out reason)) { Step = 1; RenderStep(); Status.Text = reason; return; }
             BeginInstall(true, true, true, true, true); return;
         }
         if (Step < 3) { Step++; RenderStep(); return; }
-        BeginInstall(InstallModOption, DesktopOption, StartupOption, AutoConfigureOption, LaunchOption);
+        if (ConnectionReady()) BeginInstall(InstallModOption, DesktopOption, StartupOption, AutoConfigureOption, LaunchOption);
     }
 
     private static bool PrerequisitesReady(out string reason)
     {
         if (!Environment.Is64BitOperatingSystem || WindowsMajorVersion() < 10) { reason = "ShipOS requires 64-bit Windows 10 or 11."; return false; }
+        if (!DotNetReady()) { reason = "ShipOS requires .NET Framework 4.8. Use Microsoft .NET help below."; return false; }
         if (!File.Exists(PowerShellPath())) { reason = "Windows PowerShell 5.1 is missing. Use the official help link below."; return false; }
         long freeMb = new DriveInfo(Path.GetPathRoot(NormalRoot)).AvailableFreeSpace / 1024 / 1024;
         if (freeMb < 250) { reason = "ShipOS needs at least 250 MB free, plus room for rollback and save backups."; return false; }
@@ -259,7 +289,7 @@ internal static class Setup
     {
         Installing = true; Back.Enabled = false; Next.Enabled = false; Cancel.Enabled = false; Window.UseWaitCursor = true;
         try { Install(installMod, desktop, startup, autoConfigure, launch); Complete = true; Step = 4; }
-        catch (Exception error) { MessageBox.Show(error.Message, "ShipOS setup could not finish"); Status.Text = "Setup stopped without replacing your previous installation."; }
+        catch (Exception error) { MessageBox.Show(error.Message, "ShipOS setup could not finish"); Status.Text = "Setup did not finish. Your mission data and any previous-version backup are retained."; }
         finally { Installing = false; Window.UseWaitCursor = false; if (!Complete) { Next.Enabled = true; Cancel.Enabled = true; Back.Enabled = true; } }
         if (Complete) RenderStep();
     }
@@ -269,6 +299,48 @@ internal static class Setup
         if (TestMode) return;
         try { using (var handle = EventWaitHandle.OpenExisting("Local\\ShipOS.Stop." + Environment.UserName)) handle.Set(); Thread.Sleep(3500); } catch (WaitHandleCannotBeOpenedException) { }
     }
+    internal static bool ValidBridgeUrl(string value)
+    {
+        Uri uri;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out uri) || uri.Scheme != "http" || uri.UserInfo.Length > 0 || uri.Query.Length > 0 || uri.Fragment.Length > 0 || uri.AbsolutePath != "/api/bridge/exchange") return false;
+        System.Net.IPAddress address;
+        if (!System.Net.IPAddress.TryParse(uri.Host, out address) || address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
+        byte[] bytes = address.GetAddressBytes();
+        return bytes[0] == 10 || bytes[0] == 127 || (bytes[0] == 192 && bytes[1] == 168) || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31);
+    }
+    private static void ParseConnection(string command)
+    {
+        var url = Regex.Match(command, @"--url\s+[""']?(http://[^\s""']+)");
+        var token = Regex.Match(command, @"--token\s+[""']?(shipos_bridge_[A-Za-z0-9_-]{43})(?=[\s""']|$)");
+        BridgeUrl = url.Success ? url.Groups[1].Value : "";
+        BridgeToken = token.Success ? token.Groups[1].Value : "";
+        if (command.Trim().Length > 0 && (BridgeUrl.Length == 0 || BridgeToken.Length == 0)) BridgeToken = "invalid";
+    }
+    private static bool ConnectionReady()
+    {
+        if (!RemoteGamePc) return true;
+        if (BridgeToken.Length == 0 && File.Exists(BridgeFile)) return true;
+        if (ValidBridgeUrl(BridgeUrl) && Regex.IsMatch(BridgeToken, @"^shipos_bridge_[A-Za-z0-9_-]{43}$")) return true;
+        MessageBox.Show("Paste the complete --url and --token connection command from your existing local ShipOS app. Use a trusted private-network IPv4 address, not the hosted website or a tablet QR link.", "ShipOS connection needed");
+        return false;
+    }
+    private static void SaveConnection()
+    {
+        if (!RemoteGamePc)
+        {
+            if (File.Exists(BridgeFile)) File.Move(BridgeFile, BridgeFile + ".previous-" + Guid.NewGuid().ToString("N"));
+            return;
+        }
+        if (BridgeToken.Length == 0 && File.Exists(BridgeFile)) return;
+        if (!ValidBridgeUrl(BridgeUrl) || !Regex.IsMatch(BridgeToken, @"^shipos_bridge_[A-Za-z0-9_-]{43}$")) throw new Exception("Invalid bridge connection.");
+        byte[] encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(BridgeToken), null, DataProtectionScope.CurrentUser);
+        Directory.CreateDirectory(Path.GetDirectoryName(BridgeFile));
+        string pending = BridgeFile + ".pending";
+        File.WriteAllLines(pending, new string[] { BridgeUrl, Convert.ToBase64String(encrypted) });
+        if (File.Exists(BridgeFile)) File.Replace(pending, BridgeFile, BridgeFile + ".previous-" + Guid.NewGuid().ToString("N"));
+        else File.Move(pending, BridgeFile);
+        BridgeToken = "";
+    }
     private static void VerifyRoot()
     {
         if (!TestMode && !String.Equals(Path.GetFullPath(InstallRoot), Path.GetFullPath(NormalRoot), StringComparison.OrdinalIgnoreCase)) throw new Exception("Unexpected installation path.");
@@ -276,6 +348,7 @@ internal static class Setup
     }
     private static void Install(bool installMod, bool desktop, bool startup, bool autoConfigure, bool launch)
     {
+        if (Quiet) RemoteGamePc = File.Exists(BridgeFile); // Never silently change an existing collector into a local server.
         VerifyRoot(); StopHelper();
         string stage = Path.Combine(Path.GetTempPath(), "ShipOS-stage-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stage);
@@ -297,6 +370,8 @@ internal static class Setup
                     entry.ExtractToFile(target, false);
                 }
             }
+            foreach (string required in new string[] { "runtime/node.exe", "runtime/server.mjs", "runtime/game-bridge.mjs", "runtime/crew-commands.mjs", "runtime/helper.ps1", "dist/index.html", "mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSCrew.cs" })
+                if (!File.Exists(Path.Combine(stage, required.Replace('/', Path.DirectorySeparatorChar)))) throw new Exception("The installer payload is incomplete. Download it again.");
             File.WriteAllText(Path.Combine(stage, Marker), Version);
             Directory.CreateDirectory(Path.GetDirectoryName(InstallRoot));
             if (Directory.Exists(InstallRoot))
@@ -311,6 +386,7 @@ internal static class Setup
             if (!File.Exists(uninstall)) File.Copy(Assembly.GetExecutingAssembly().Location, uninstall, true);
             if (!TestMode)
             {
+                SaveConnection();
                 string shortcutFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "ShipOS");
                 Directory.CreateDirectory(shortcutFolder); EnsureIcon();
                 HelperShortcut(Path.Combine(shortcutFolder, "ShipOS.lnk"));
@@ -348,6 +424,7 @@ internal static class Setup
     private static void LaunchHelper() { Process.Start(new ProcessStartInfo(PowerShellPath(), HelperArgs()) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden, WorkingDirectory = InstallRoot }); }
     private static void OpenLocalApp()
     {
+        if (RemoteGamePc) return; // The other computer's browser needs its normal paired-browser access.
         try { Process.Start(new ProcessStartInfo("http://127.0.0.1:5174/") { UseShellExecute = true }); }
         catch { }
     }

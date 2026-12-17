@@ -5,7 +5,7 @@ ShipOS is an offline, per-user Windows companion for a locally running single-pl
 ## Required on the gaming PC
 
 - Windows 10 or Windows 11, 64-bit.
-- Microsoft .NET Framework 4.x. The setup wizard itself verifies that .NET is available.
+- Microsoft .NET Framework 4.8 or newer. The setup wizard checks this before installation.
 - Windows PowerShell 5.1 at the standard Windows location.
 - At least 250 MB free for the first installation. Allow additional space because each upgrade retains the prior application directory for rollback.
 - A modern browser with WebGL enabled.

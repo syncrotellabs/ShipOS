@@ -5,6 +5,7 @@ set "SOURCE=%~dp0ShipOSLocalTelemetry"
 set "TARGET=%APPDATA%\SpaceEngineers\Mods\ShipOSLocalTelemetry"
 
 if not exist "%SOURCE%\Data\Scripts\ShipOSLocalTelemetry\ShipOSLocalTelemetrySession.cs" goto missing_source
+if not exist "%SOURCE%\Data\Scripts\ShipOSLocalTelemetry\ShipOSCrew.cs" goto missing_source
 
 echo Installing ShipOSLocalTelemetry to:
 echo %TARGET%

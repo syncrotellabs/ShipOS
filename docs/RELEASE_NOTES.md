@@ -1,4 +1,17 @@
-# ShipOS 0.2.0-beta.5 release notes
+# ShipOS 0.2.0-beta.6 development notes
+
+Date: 2026-12-16. Hosted app and unsigned Windows installer; in-game verification remains a separate step.
+
+- Consolidated Mission control, evidence-based next actions, hireable contacts, and approved AiEnabled NPC deployment.
+- Saved GPS travel corridors and two-object distance/ETA arcs with configurable full-speed estimates.
+- Sandbox cheats for ledger-only or game-confirmed credits, with durable duplicate prevention.
+- Updated helper/collector and telemetry mod 2026.12.16.1 required for game actions. The mod integration awaits a live world test.
+- Existing records, bridge keys, and URLs remain compatible. No hosted game-command backchannel.
+- Hosted header and Configuration offer an offline Windows installer plus separate mod/collector ZIPs and SHA-256 checksums. Installer supports a complete local setup or a background gaming-PC collector connected to an existing ShipOS computer. Split setup requires one connection command; subsequent upgrades retain the encrypted connection.
+
+See [Mission control guide](MISSION_CONTROL.md).
+
+## Previous: 0.2.0-beta.5
 
 Release date: 2026-09-16
 

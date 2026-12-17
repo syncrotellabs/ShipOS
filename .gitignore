@@ -9,4 +9,7 @@ coverage/
 **/obj/
 **/bin/
 public/shipos/addons/*.zip
+public/shipos/addons/RELEASE-MANIFEST.json
+public/shipos/addons/SHA256SUMS.txt
 runtime/node.exe
+.release/

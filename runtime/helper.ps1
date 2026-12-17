@@ -6,6 +6,9 @@ $appRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $dataRoot = Join-Path $env:LOCALAPPDATA 'ShipOS\Data'
 $logRoot = Join-Path $env:LOCALAPPDATA 'ShipOS\Logs'
 $localUrl = 'http://127.0.0.1:5174/'
+$bridgeFile = Join-Path $dataRoot 'bridge-connection.txt'
+$bridgeStatusFile = Join-Path $dataRoot 'bridge-status.json'
+$bridgeMode = Test-Path -LiteralPath $bridgeFile
 $helperPath = Join-Path $appRoot 'runtime\helper.ps1'
 $saveConfigurator = Join-Path $appRoot 'runtime\configure-saves.ps1'
 $powershellPath = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -17,7 +20,7 @@ if ($Stop) {
 }
 $created = $false
 $mutex = New-Object Threading.Mutex($true, $mutexName, [ref]$created)
-if (-not $created) { Start-Process $localUrl; $mutex.Dispose(); exit }
+if (-not $created) { if (-not $bridgeMode) { Start-Process $localUrl }; $mutex.Dispose(); exit }
 $stopEvent = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::ManualReset, $eventName)
 New-Item -ItemType Directory -Path $dataRoot, $logRoot -Force | Out-Null
 $iconPath = Join-Path $logRoot 'shipos.ico'
@@ -76,7 +79,20 @@ function Start-LocalServer {
         $log = Join-Path $logRoot $name
         if ((Test-Path -LiteralPath $log) -and (Get-Item -LiteralPath $log).Length -gt 1048576) { Move-Item -LiteralPath $log -Destination ($log + '.previous') -Force }
     }
-    $script:ServerProcess = Start-Process -FilePath $NodePath -ArgumentList @('"' + (Join-Path $appRoot 'runtime\server.mjs') + '"') -WorkingDirectory $appRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot 'service.log') -RedirectStandardError (Join-Path $logRoot 'service-error.log') -PassThru
+    if ($bridgeMode) {
+        Add-Type -AssemblyName System.Security
+        $lines = [IO.File]::ReadAllLines($bridgeFile)
+        if ($lines.Length -ne 2) { throw 'Invalid saved bridge connection. Run ShipOS Setup again.' }
+        # Never pass credentials on the command line or write plaintext credentials to disk.
+        $bridgeToken = [Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect([Convert]::FromBase64String($lines[1]), $null, [Security.Cryptography.DataProtectionScope]::CurrentUser))
+        $previousUrl = $env:SHIPOS_BRIDGE_URL; $previousToken = $env:SHIPOS_BRIDGE_TOKEN; $previousStatus = $env:SHIPOS_BRIDGE_STATUS_FILE
+        try {
+            $env:SHIPOS_BRIDGE_URL = $lines[0]; $env:SHIPOS_BRIDGE_TOKEN = $bridgeToken; $env:SHIPOS_BRIDGE_STATUS_FILE = $bridgeStatusFile
+            $script:ServerProcess = Start-Process -FilePath $NodePath -ArgumentList @('"' + (Join-Path $appRoot 'runtime\game-bridge.mjs') + '"') -WorkingDirectory $appRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot 'service.log') -RedirectStandardError (Join-Path $logRoot 'service-error.log') -PassThru
+        } finally { $env:SHIPOS_BRIDGE_URL = $previousUrl; $env:SHIPOS_BRIDGE_TOKEN = $previousToken; $env:SHIPOS_BRIDGE_STATUS_FILE = $previousStatus; $bridgeToken = $null }
+    } else {
+        $script:ServerProcess = Start-Process -FilePath $NodePath -ArgumentList @('"' + (Join-Path $appRoot 'runtime\server.mjs') + '"') -WorkingDirectory $appRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $logRoot 'service.log') -RedirectStandardError (Join-Path $logRoot 'service-error.log') -PassThru
+    }
 }
 function Test-SpaceEngineersRunning { return $null -ne (Get-Process -Name 'SpaceEngineers' -ErrorAction SilentlyContinue | Select-Object -First 1) }
 function Invoke-SaveConfigurator {
@@ -98,9 +114,14 @@ $tray.Icon = New-Object Drawing.Icon $iconPath
 $tray.Text = 'ShipOS local beta'
 $menu = New-Object Windows.Forms.ContextMenuStrip
 $statusItem = Add-Menu 'Starting local service...' {}; $statusItem.Enabled = $false
-[void](Add-Menu 'Open Telemetry' { Open-ShipOs })
-[void](Add-Menu 'Open Storytelling' { Open-ShipOs '?page=story' })
-[void](Add-Menu 'Show iPad QR code...' { Open-ShipOs '?share=ipad' })
+if ($bridgeMode) {
+    [void](Add-Menu 'Gaming PC collector - use ShipOS on your other computer' {})
+    [void](Add-Menu 'Open hosted ShipOS' { Start-Process 'https://shipos.echoboardhq.com/' })
+} else {
+    [void](Add-Menu 'Open Telemetry' { Open-ShipOs })
+    [void](Add-Menu 'Open Mission control' { Open-ShipOs '?page=story' })
+    [void](Add-Menu 'Show iPad QR code...' { Open-ShipOs '?share=ipad' })
+}
 $menu.Items.Add((New-Object Windows.Forms.ToolStripSeparator)) | Out-Null
 [void](Add-Menu 'Open data & backups' { Start-Process explorer.exe -ArgumentList ('"' + $dataRoot + '"') })
 [void](Add-Menu 'Open diagnostic logs' { Start-Process explorer.exe -ArgumentList ('"' + $logRoot + '"') })
@@ -135,11 +156,18 @@ $timer.add_Tick({
         try { Start-LocalServer } catch { $statusItem.Text = $_.Exception.Message; return }
     }
     try {
+        if ($bridgeMode) {
+            $bridgeState = Get-Content -LiteralPath $bridgeStatusFile -Raw | ConvertFrom-Json
+            $recent = ([DateTime]::UtcNow - [DateTime]::Parse($bridgeState.checkedAt).ToUniversalTime()).TotalSeconds -lt 20
+            $statusItem.Text = if ($bridgeState.connected -and $recent) { 'Collector connected to ShipOS' } else { 'Collector disconnected - open diagnostic logs' }
+            $tray.Text = $statusItem.Text
+            return
+        }
         Invoke-RestMethod ($localUrl + 'api/session') -WebSession $script:BrowserSession -TimeoutSec 1 | Out-Null
         $health = Invoke-RestMethod ($localUrl + 'api/status') -WebSession $script:BrowserSession -TimeoutSec 1
         $statusItem.Text = if ($health.telemetry.connected) { 'Game connected - local beta' } else { 'Game waiting / stale - local beta' }
         $tray.Text = 'ShipOS: ' + $statusItem.Text
-    } catch { $statusItem.Text = 'Connecting to local service...' }
+    } catch { $statusItem.Text = if ($bridgeMode) { 'Connecting collector to ShipOS...' } else { 'Connecting to local service...' } }
 })
 try {
     $timer.Start()

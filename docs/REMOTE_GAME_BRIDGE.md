@@ -21,6 +21,12 @@ ShipOS does not add firewall rules. If the gaming computer cannot connect, allow
 
 ## 2. Prepare the gaming computer
 
+Recommended: download the **Windows installer** from the hosted ShipOS header or Configuration. Close the world, run Setup on the gaming PC, select **Gaming PC: connect to ShipOS running on my other computer**, paste your existing connection command, and click **Install ShipOS**. The collector, private Node runtime and current mod are bundled. Stop the old manual collector after installation. The tray helper runs the replacement at Windows sign-in. Existing installed connections are retained on upgrade; the key is stored encrypted for that Windows user. No firewall rules or hosted relay keys are changed.
+
+For the current deployed build, open **Configuration → Gaming PC downloads** on the hosted ShipOS site. Download and extract both the mod ZIP and the gaming-PC collector ZIP. Run the mod installer with your world closed. The collector ZIP includes `runtime/game-bridge.mjs` and its required `runtime/crew-commands.mjs`; keep them together. Stop the old collector and run your existing connection command from the extracted collector folder. Keep the existing bridge key; an update does not require revoking or recreating it. Install Node.js 24 if needed. These downloads do not install or update the full local ShipOS app.
+
+Alternatively, from a Git checkout (only when the desired version has been pushed):
+
 Install Git and Node.js 24, then open PowerShell:
 
 ```powershell
