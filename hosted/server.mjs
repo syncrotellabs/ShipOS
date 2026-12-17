@@ -264,7 +264,9 @@ export async function createHostedShipOsServer(options = {}) {
       const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.json': 'application/json', '.woff2': 'font/woff2' }[path.extname(filename)] || 'application/octet-stream'
       const archive = path.extname(filename) === '.zip'
       const installer = path.extname(filename) === '.exe'
-      res.writeHead(200, { 'Content-Type': archive ? 'application/zip' : installer ? 'application/vnd.microsoft.portable-executable' : mime, 'Content-Length': statSync(filename).size, ...(archive || installer ? { 'Content-Disposition': `attachment; filename="${path.basename(filename)}"` } : {}) })
+      // Keep the checksummed release readme byte-for-byte intact through HTML-rewriting CDNs.
+      const releaseReadme = filename === path.resolve(staticDir, 'shipos/downloads/README-FIRST.html')
+      res.writeHead(200, { 'Content-Type': archive ? 'application/zip' : installer ? 'application/vnd.microsoft.portable-executable' : releaseReadme ? 'application/octet-stream' : mime, 'Content-Length': statSync(filename).size, ...(archive || installer || releaseReadme ? { 'Content-Disposition': `attachment; filename="${path.basename(filename)}"` } : {}) })
       res.end(req.method === 'HEAD' ? undefined : await readFile(filename))
     } catch (error) {
       if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : 'Hosted ShipOS service error.' })

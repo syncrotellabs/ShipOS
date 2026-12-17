@@ -42,6 +42,9 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
   const archive = Buffer.from('PK\x03\x04download fixture')
   await writeFile(join(staticDir, 'mod.zip'), archive)
   await writeFile(join(staticDir, 'Setup.exe'), Buffer.from('MZ installer fixture'))
+  const releaseReadme = '<!doctype html><a href="mailto:test@example.com">test@example.com</a>'
+  await mkdir(join(staticDir, 'shipos/downloads'), { recursive: true })
+  await writeFile(join(staticDir, 'shipos/downloads/README-FIRST.html'), releaseReadme)
   let revoked = false
   let demoted = false
   let unavailable = false
@@ -77,7 +80,7 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     const anonymous = await fetch(base, { redirect: 'manual' })
     assert.equal(anonymous.status, 302)
     assert.equal(anonymous.headers.get('location'), '/auth/start')
-    for (const resource of ['/private.js', '/mod.zip', '/Setup.exe', '/api/state', '/api/admin/backup', '/runtime/server.mjs']) {
+    for (const resource of ['/private.js', '/mod.zip', '/Setup.exe', '/shipos/downloads/README-FIRST.html', '/api/state', '/api/admin/backup', '/runtime/server.mjs']) {
       const denied = await fetch(base + resource, { redirect: 'manual' })
       assert.ok([302, 401].includes(denied.status))
       assert.match(denied.headers.get('cache-control'), /no-store/)
@@ -102,6 +105,14 @@ test('hosted ShipOS trusts signed WordPress roles and enforces viewer/admin writ
     assert.equal(installer.headers.get('content-type'), 'application/vnd.microsoft.portable-executable')
     assert.equal(installer.headers.get('content-disposition'), 'attachment; filename="Setup.exe"')
     assert.equal((await installer.text()).slice(0, 2), 'MZ')
+    const readme = await fetch(`${base}/shipos/downloads/README-FIRST.html`, { headers: { Cookie: viewer.session } })
+    assert.equal(readme.status, 200)
+    assert.equal(readme.headers.get('content-type'), 'application/octet-stream')
+    assert.equal(readme.headers.get('content-disposition'), 'attachment; filename="README-FIRST.html"')
+    assert.equal(await readme.text(), releaseReadme)
+    const index = await fetch(`${base}/`, { headers: { Cookie: viewer.session } })
+    assert.equal(index.headers.get('content-type'), 'text/html; charset=utf-8')
+    assert.equal(index.headers.get('content-disposition'), null)
     const viewerWrite = await fetch(`${base}/api/state`, { method: 'PUT', headers: { Cookie: viewer.session, 'Content-Type': 'application/json', 'X-ShipOS-Client': 'local-beta' }, body: JSON.stringify({ worldId: 'hosted-world', expectedRevision: 0, state: {} }) })
     assert.equal(viewerWrite.status, 403)
 
