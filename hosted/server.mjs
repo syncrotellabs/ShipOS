@@ -1,5 +1,6 @@
 import http from 'node:http'
 import { createNavigationStore } from '../runtime/navigation.mjs'
+import { createBedStore, validateQuartersState } from '../runtime/quarters.mjs'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
@@ -45,6 +46,7 @@ function validateState(state) {
   if (!isObject(state) || Object.keys(state).length > 150) throw fail(400, 'Invalid ShipOS state.')
   for (const [key, value] of Object.entries(state)) {
     if (!/^shipos-[a-z0-9-]{1,90}$/.test(key) || key.startsWith('shipos-sync-') || !validStateField(key, value)) throw fail(400, `Invalid record structure in ${key}.`)
+    if (key === 'shipos-quarters') validateQuartersState(value)
     if (JSON.stringify(value).length > 3_000_000) throw fail(413, 'A ShipOS field is too large.')
   }
   if (JSON.stringify(state).length > 12_000_000) throw fail(413, 'ShipOS state exceeds the 12 MB limit.')
@@ -98,6 +100,7 @@ export async function createHostedShipOsServer(options = {}) {
   if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'wpSessionHash')) db.exec("ALTER TABLE sessions ADD COLUMN wpSessionHash TEXT NOT NULL DEFAULT ''")
   if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'wpCredentialHash')) db.exec("ALTER TABLE sessions ADD COLUMN wpCredentialHash TEXT NOT NULL DEFAULT ''")
   const navigation = createNavigationStore(db, 'hosted')
+  const beds = createBedStore(db)
   const worldState = () => { const row = db.prepare("SELECT * FROM worlds WHERE id='hosted-world'").get(); return { worldId: row.id, name: row.name, state: JSON.parse(row.state), revision: row.revision, updatedAt: row.updatedAt } }
   const updateState = body => {
     if (body.worldId !== 'hosted-world') throw fail(409, 'Reload the hosted ShipOS world before editing.')
@@ -153,6 +156,7 @@ export async function createHostedShipOsServer(options = {}) {
     db.exec('BEGIN IMMEDIATE')
     try {
       db.prepare('INSERT INTO relayPackets(relayId,worldId,stamp,receivedAt,packet) VALUES (?,?,?,?,?)').run(relay.id, worldId, packet.stamp, receivedAt, JSON.stringify(packet))
+      beds.observe(packet)
       db.prepare('UPDATE relayDevices SET lastSeenAt=? WHERE id=?').run(receivedAt, relay.id)
       db.prepare('DELETE FROM relayPackets WHERE id NOT IN (SELECT id FROM relayPackets ORDER BY id DESC LIMIT 1000)').run()
       db.prepare('DELETE FROM relayPackets WHERE id IN (SELECT id FROM (SELECT id, SUM(length(packet)) OVER (ORDER BY id DESC) AS bytes FROM relayPackets) WHERE bytes > 32000000)').run()
@@ -229,6 +233,11 @@ export async function createHostedShipOsServer(options = {}) {
         if (route.startsWith('/api/admin/') && user.role !== 'admin') throw fail(403, 'WordPress administrator access is required.')
         if (route === '/api/session' && req.method === 'GET') return json(res, 200, { role: user.role, displayName: user.displayName, worldId: 'hosted-world', beta: '0.2' })
         if (route === '/api/state' && req.method === 'GET') return json(res, 200, worldState())
+        if (route === '/api/quarters/beds' && req.method === 'GET') {
+          const worldId = url.searchParams.get('worldId')
+          if (worldId !== latestTelemetryRow()?.worldId) throw fail(409, 'The broadcast world changed. Wait for its telemetry before opening quarters.')
+          return json(res, 200, beds.read(worldId))
+        }
         if (route === '/api/state' && req.method === 'PUT') return json(res, 200, updateState(await bodyJson(req)))
         if (route === '/api/navigation' && ['GET', 'PUT'].includes(req.method)) {
           const body = req.method === 'PUT' ? await bodyJson(req, 4096) : { worldId: url.searchParams.get('worldId') }
@@ -239,7 +248,7 @@ export async function createHostedShipOsServer(options = {}) {
         if (route === '/api/status' && req.method === 'GET') {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
-          return json(res, 200, { version: '0.2.0-beta.10', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          return json(res, 200, { version: '0.2.0-beta.11', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()

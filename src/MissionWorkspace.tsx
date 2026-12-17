@@ -3,10 +3,10 @@ import type { CrewMember, JobRecord } from './ShipOSPage'
 import { hireContact, isHiredCrew, missionFromOpportunity, type MissionOpportunity } from './missions'
 import { localApi, synchronize } from './localState'
 
-type Section = 'overview' | 'missions' | 'people' | 'ship' | 'comms' | 'records'
+type Section = 'overview' | 'missions' | 'people' | 'quarters' | 'ship' | 'comms' | 'records'
 type Tool = 'captain' | 'firstOfficer' | 'crew' | 'flight' | 'engineering' | 'security' | 'medical' | 'steward' | 'surveyAid' | 'chronicle' | 'metagame' | 'bank'
 type SpawnRequest = { id: string; crewId: string; status: string; message: string; entityId?: string }
-const sectionNames: Record<Section, string> = { overview: 'Mission control', missions: 'Missions', people: 'Contacts & crew', ship: 'Ship & supplies', comms: 'Assistant & comms', records: 'Records' }
+const sectionNames: Record<Section, string> = { overview: 'Mission control', missions: 'Missions', people: 'Contacts & crew', quarters: 'Quarters', ship: 'Ship & supplies', comms: 'Assistant & comms', records: 'Records' }
 const roleNames = { CREW: 'Crew companion', REPAIR: 'Repair helper', COMBAT: 'Combat helper', SCAVENGER: 'Scavenger' } as const
 
 export function MissionWorkspace(props: {
@@ -18,6 +18,7 @@ export function MissionWorkspace(props: {
   renderTool: (tool: Tool) => ReactNode; route: (job: JobRecord) => void; settle: (job: JobRecord) => void
   openProfile: (member: CrewMember) => void; log: (system: string, entry: string) => void
   recordEditors: ReactNode
+  quarters: ReactNode
   requestedTool: { id: Tool | 'navigation' | 'telemetry' | 'logs'; sequence: number } | null
 }) {
   const [section, setSection] = useState<Section>('overview')
@@ -71,6 +72,7 @@ export function MissionWorkspace(props: {
   const newMission = (): JobRecord => ({ id: `mission-${crypto.randomUUID()}`, title: '', client: '', route: '', destination: '', status: 'Prospect', payout: 0, departure: '', due: '', notes: '', createdAt: Date.now(), motivation: '', successCriteria: '' })
   return <section className="missionWorkspace" aria-label="Ship mission management">
     <nav className="missionNavigation" aria-label="Mission sections">{(Object.keys(sectionNames) as Section[]).map(id => <button type="button" key={id} aria-current={section === id ? 'page' : undefined} onClick={() => { setSection(id); setNotice(''); if (id === 'ship') setTool('engineering'); if (id === 'records') setTool('chronicle') }}>{sectionNames[id]}</button>)}</nav>
+    {section === 'quarters' && props.quarters}
     <fieldset className="betaStoryFields" disabled={props.readOnly}>
     {notice && <p role="status" className="betaNotice">{notice}</p>}
     {section === 'overview' && <>

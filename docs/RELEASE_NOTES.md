@@ -1,4 +1,14 @@
-# ShipOS 0.2.0-beta.10 telemetry layout cleanup
+# ShipOS 0.2.0-beta.11 quarters and bed sections
+
+Date: 2026-12-17. Quarters and bed management update; detection requires mod **2026.12.17.4**.
+
+- Added **Mission control → Quarters** with detected beds, editable bed labels, sections that can be added, renamed, reordered or removed, and crew/passenger berth owners. Optional Captain, Crew, Passenger and Medical designations describe the berth separately from its owner. Removing a section preserves bed labels, designations and owners. Moving a person to a different bed requires confirmation.
+- Mod **2026.12.17.4** identifies supported bed definitions on the controlled ship and its mechanical subgrids. Install the updated mod while the game is closed, reload the world and control a cockpit. Ordinary docking does not combine ship accommodation. See [Quarters](QUARTERS.md) for supported definitions and scan limits.
+- Bed observations are stored separately from user assignments and scoped to the actual game world. Missing beds and missing profiles retain saved assignments for review. Telemetry polling never edits mission records. Local and hosted assignment records remain separate.
+- Removed hardcoded accommodation counts from the ship profile. This is the first live ship-inventory integration; the broader Mission control redesign is not included.
+- Scanner checks use API doubles. A real Space Engineers compile and live-world detection check are still required on the gaming PC. Bed assignments do not command NPCs or claim physical occupancy.
+
+## Previous: 0.2.0-beta.10 telemetry layout cleanup
 
 Date: 2026-12-17. UI-only update; mod **2026.12.17.3** and the existing navigation protocol are unchanged.
 

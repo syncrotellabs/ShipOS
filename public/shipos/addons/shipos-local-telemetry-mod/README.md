@@ -1,8 +1,12 @@
 # ShipOS local telemetry mod
 
-Mod **2026.12.17.3** adds optional AiEnabled helper deployment and sandbox credits. Both require a request from the local ShipOS administrator plus approval by the local player in a single-player world. Use `/shipos crew approve` or `/shipos credits approve`; replace `approve` with `cancel` to decline. The updated helper/collector transports bounded request/result files. AiEnabled is optional for telemetry and credits. See [the mission guide](../../../../docs/MISSION_CONTROL.md). Actual AiEnabled spawning and credit changes still require live game validation on the gaming PC.
+## Bed detection (mod 2026.12.17.4)
 
-The supported beta telemetry source is a local world mod; no plugin loader, cloud service, or programmable block is required. Mod `2026.12.17.3` improves hostile-grid IFF, adds ShipOS LCD commands, and retains the opt-in, local-only ShipOS chat bridge.
+The controlled ship now reports supported beds to **Mission control → Quarters** every ten seconds. Mechanical subgrids are included; connector- and landing-gear-docked ships are not. Names are not used to guess block types. Sections, labels and crew/passenger berth owners are ShipOS records and do not alter blocks or NPC behavior. Install with the game closed, reload the world, and take control of a cockpit for the first scan. See `docs/QUARTERS.md` in the download for supported definitions and limitations.
+
+Mod **2026.12.17.4** adds optional AiEnabled helper deployment and sandbox credits. Both require a request from the local ShipOS administrator plus approval by the local player in a single-player world. Use `/shipos crew approve` or `/shipos credits approve`; replace `approve` with `cancel` to decline. The updated helper/collector transports bounded request/result files. AiEnabled is optional for telemetry and credits. See [the mission guide](../../../../docs/MISSION_CONTROL.md). Actual AiEnabled spawning and credit changes still require live game validation on the gaming PC.
+
+The supported beta telemetry source is a local world mod; no plugin loader, cloud service, or programmable block is required. Mod `2026.12.17.4` improves hostile-grid IFF, adds ShipOS LCD commands, and retains the opt-in, local-only ShipOS chat bridge.
 
 It reads the controlled character or cockpit and writes `Storage/ShipOSLocalTelemetry.latest.json` in Space Engineers' application-data folder every two simulation seconds. Nearby contact scans run every ten simulation seconds. All loaded planets are reported with their game identity and real center/radius.
 
@@ -10,15 +14,15 @@ Character and cockpit telemetry include position, velocity, gravity, orientation
 
 The mod stores `ShipOS.world-id.txt` in world storage to keep separate stories across saves. Save the world after first use. A copied save also copies this identity; remove that file from the copied world's ShipOS storage before loading it if you want an independent story.
 
-## Contact IFF (mod 2026.12.17.3)
+## Contact IFF (mod 2026.12.17.4)
 
 Nearby grids now use Space Engineers' own per-block ownership relationship (`Owner`, `FactionShare`, `Friends`, `Neutral`, or `Enemies`) before falling back to the grid owner/faction list. This correctly identifies hostile unfactioned grids that the older faction-only check reported as neutral. Any block the game reports as `Enemies` makes the grid hostile; mixed ownership is therefore treated conservatively as a threat.
 
 Each grid contact includes the IFF source and sampled block counts in telemetry for diagnosis. ShipOS inspects at most 1,024 evenly sampled block entities per grid and caches the result for the current packet. Unowned grids remain neutral. Names, antenna text, and manually assigned ShipOS factions never promote a contact to hostile automatically.
 
-Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.17.3`.
+Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.17.4`.
 
-## ShipOS LCD commands (mod 2026.12.17.3)
+## ShipOS LCD commands (mod 2026.12.17.4)
 
 Rename a text panel so its name contains `[SHIPOS]` (case-insensitive), then put a command on the first non-empty line of that panel's **Custom Data**. The mod updates tagged panels on owned or faction-friendly loaded grids every two seconds. It does not require a programmable block.
 
@@ -37,7 +41,7 @@ location
 
 An empty or unknown command displays help directly on the panel. The mod switches a tagged panel to text-and-image mode but preserves its other text formatting.
 
-## In-game ShipOS comms (mod 2026.12.17.3)
+## In-game ShipOS comms (mod 2026.12.17.4)
 
 Type **`/shipos help`** to list commands. Bare `/shipos` and `@ShipOS help` also work. Help is built into this mod, works while an AI request is pending, and needs neither Ollama nor a connected helper. The full reference, including LCD/grid tags and browser shortcuts, lives in **Configuration → Commands & shortcuts** in ShipOS. Older installed mods can get `help` through the updated, connected ShipOS host instead.
 
@@ -53,7 +57,7 @@ Optional proactive telemetry remarks are off by default and are rate-limited in 
 
 When Space Engineers and ShipOS run on different computers, `runtime/game-bridge.mjs` watches these same storage files on the Windows gaming PC and exchanges telemetry/chat with an authenticated, revocable private-LAN endpoint on the ShipOS computer. See `docs/REMOTE_GAME_BRIDGE.md` in the repository.
 
-## Tagged friendly fleet (mod 2026.12.17.3)
+## Tagged friendly fleet (mod 2026.12.17.4)
 
 Add `[ShipOS]` anywhere in a **grid name** (Info tab), e.g. `[ShipOS] Mining Drone`. The tag is case-insensitive; naming a block, antenna, or group does not opt in a grid. Every separate grid/subgrid needs its own name tag.
 
@@ -70,4 +74,4 @@ Run the included installer script or use ShipOS Setup, add **ShipOSLocalTelemetr
 For an iPad, use the ShipOS tray menu's pairing QR and a trusted local network. Do not forward the service to the internet.
 # Navigation display update
 
-Mod **2026.12.17.3**: update the Windows collector as well, then reload the world. `[SHIPOS]` LCDs with `location` or `navigation` in Custom Data display the active shared destination, flight path and cruise ETA, or coordinates when no route is active. `coordinates` stays XYZ-only. `/shipos nav` reports navigation without AI. See [navigation setup](docs/NAVIGATION.md). This is display-only, not autopilot.
+Mod **2026.12.17.4**: update the Windows collector as well, then reload the world. `[SHIPOS]` LCDs with `location` or `navigation` in Custom Data display the active shared destination, flight path and cruise ETA, or coordinates when no route is active. `coordinates` stays XYZ-only. `/shipos nav` reports navigation without AI. See [navigation setup](docs/NAVIGATION.md). This is display-only, not autopilot.

@@ -4,7 +4,8 @@ import fs from 'node:fs'
 const source = fs.readFileSync(new URL('../src/ShipOSPage.tsx', import.meta.url), 'utf8')
 const tree = ts.createSourceFile('ShipOSPage.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
 const aliases = new Map()
-for (const statement of tree.statements) if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type)
+const quartersTree = ts.createSourceFile('quarters.ts', fs.readFileSync(new URL('../src/quarters.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+for (const file of [tree, quartersTree]) for (const statement of file.statements) if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type)
 function schema(node, depth = 0) {
   if (!node || depth > 20) throw Error('Cannot resolve persistent state type.')
   if (node.kind === ts.SyntaxKind.StringKeyword) return { type: 'string' }
@@ -15,14 +16,14 @@ function schema(node, depth = 0) {
   if (ts.isUnionTypeNode(node)) return { any: node.types.map(type => schema(type, depth + 1)) }
   if (ts.isIntersectionTypeNode(node)) return { all: node.types.map(type => schema(type, depth + 1)) }
   if (ts.isTypeReferenceNode(node)) {
-    const name = node.typeName.getText(tree)
+    const name = node.typeName.getText()
     if (name === 'Record') return { type: 'map', item: schema(node.typeArguments[1], depth + 1) }
     if (name === 'Array') return { type: 'array', item: schema(node.typeArguments[0], depth + 1) }
     if (name === 'Partial') return { ...schema(node.typeArguments[0], depth + 1), partial: true }
     if (name === 'Exclude') return schema(node.typeArguments[0], depth + 1)
     return schema(aliases.get(name), depth + 1)
   }
-  if (ts.isTypeLiteralNode(node)) return { type: 'object', fields: Object.fromEntries(node.members.filter(ts.isPropertySignature).map(member => [member.name.getText(tree).replace(/^['"]|['"]$/g, ''), { ...schema(member.type, depth + 1), optional: Boolean(member.questionToken) }])) }
+  if (ts.isTypeLiteralNode(node)) return { type: 'object', fields: Object.fromEntries(node.members.filter(ts.isPropertySignature).map(member => [member.name.getText().replace(/^['"]|['"]$/g, ''), { ...schema(member.type, depth + 1), optional: Boolean(member.questionToken) }])) }
   if (ts.isParenthesizedTypeNode(node)) return schema(node.type, depth + 1)
   throw Error('Unsupported persistent type: ' + node.getText(tree))
 }

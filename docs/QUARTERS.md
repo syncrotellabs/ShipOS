@@ -1,0 +1,33 @@
+# Quarters and bed assignments
+
+Open **Mission control → Quarters**. This page connects observed Space Engineers beds to existing crew and passenger records. It does not create game blocks, teleport people, change game ownership, or instruct an NPC to sleep.
+
+## First scan
+
+Install mod **2026.12.17.4** with the game closed, then reload the world. The local ShipOS host needs the matching Quarters update. The existing split-PC collector transports the added telemetry without a new command protocol.
+
+Take control of the ship through a cockpit/control seat. The mod scans its mechanically connected grids every ten seconds, including rotor, hinge and piston sections but excluding separately connector- or landing-gear-docked vessels/stations. A merge-block connection is one grid and cannot be separated this way. On foot, no current ship is inferred: the host retains the last scan and its original timestamp.
+
+Recognized definitions are CryoChamber subtypes `LargeBlockBed`, `LargeBlockBedFree`, `LargeBlockHalfBed`, `LargeBlockHalfBedOffset`, `LargeBlockInsetBed`, and `SmallBlockBunkBed`. Ordinary cryopods and non-bed blocks renamed "Bed" do not count. Unknown modded variants require an explicit mapping; a zero count is not a guarantee that every modded bed variant is supported.
+
+Scans are capped at 512 beds, 128 mechanically attached grids, and 100,000 block-definition inspections. API failures and caps mark the scan incomplete. Missing beds are not inferred from an incomplete scan. Coordinates and integrity are observations at the scan time, not continuously updated readings.
+
+## Organize accommodation
+
+- Select a scanned ship. Add sections such as "Deck 2 — Crew" or "Passenger cabins"; rename, reorder, or remove them.
+- A bed can have a ShipOS label, a section, a designation (**Captain**, **Crew**, **Passenger**, or **Medical**), and one assigned crew member or passenger. Leaving a bed unassigned or not designated is valid.
+- Designation describes the berth's purpose, not the person's employment. A crew member or passenger can occupy a Medical berth; Captain is a berth designation, not a separate personnel record type. Medical does not imply treatment, occupancy detection, or a different physical block. Unknown modded medical furniture still requires an explicit supported definition.
+- Removing a section moves its beds to Unassigned and retains their labels and owners. No physical bed is deleted.
+- Only hired crew and passengers who are not Delivered/Declined can receive a new assignment. Moving a person from another bed requires confirmation. One person has at most one assigned bed per game world.
+- Assignments refer to stable person and bed identities, not names. A renamed block/person retains its assignment. Removed beds or deleted/ineligible people leave visible records for review rather than silently freeing the berth.
+- A full bed entity keeps its ID when its grid changes. An unfinished block uses a grid/cell fallback; its identity can change when construction creates an entity. Review that old assignment manually. Mechanical group splits/merges can change ship identity; relocated beds retain their owners but need a section on the new ship.
+
+"Functional" is game block health, not proof a person can walk to or use the bed. Assigned owner is an administrative berth reservation, not physical occupancy. Kitchens, supplies, room pressure, NPC sleep behavior and multi-occupant furniture capacity are not inferred in this first pass.
+
+## Storage and access
+
+Bed observations are stored separately from editable mission records. Polling cannot overwrite sections or assignments, and old scans cannot replace newer ones. All stored records include the game-world identity. Existing save revision checks protect simultaneous edits.
+
+Browsers connected to the same ShipOS host share its assignments. **Hosted Echoboard mission records and local mission records remain separate**: the telemetry relay carries detected beds, not personnel files or berth assignments. Hosted administrators can organize their hosted records; viewers can browse but cannot edit. This feature does not broaden the relay's permissions or add a game-control channel.
+
+Automated C# scanner tests use API doubles. Actual game compilation and confirmation of the detected beds on the Windows machine remain acceptance checks after installing the mod.

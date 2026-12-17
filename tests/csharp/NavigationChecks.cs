@@ -7,6 +7,7 @@ class NavigationChecks
     static void Check(bool value, string name) { if (!value) throw new Exception(name); }
     static void Main()
     {
+        BedScanChecks.Run();
         DateTime now = DateTime.UtcNow;
         string source = "version=1\nworld=test-world\nsession=test-session\nrevision=" + Guid.NewGuid().ToString()
             + "\nexpires=" + now.AddSeconds(15).ToString("o") + "\nactive=1\nsynced=1\nname="

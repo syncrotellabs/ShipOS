@@ -2,7 +2,7 @@
 
 Open **Configuration → Commands & shortcuts** on either app page. The drawer starts closed and lists game chat commands, LCD/grid tags, prerequisites, and web keyboard shortcuts. In Space Engineers, **`/shipos help`** lists chat commands without an AI-generated answer.
 
-Mod **2026.12.17.3** handles help locally, including bare `/shipos` and `@ShipOS help`, without a collector or Ollama. Install the updated mod with the world closed, then reload it. Older connected mods can send `help` to the beta.8 host as a compatibility fallback. That fallback still validates the authenticated bridge and current game world/session. The web AI terminal is conversational; it does not execute the game's slash commands.
+Mod **2026.12.17.4** handles help locally, including bare `/shipos` and `@ShipOS help`, without a collector or Ollama. Install the updated mod with the world closed, then reload it. Older connected mods can send `help` to the beta.8 host as a compatibility fallback. That fallback still validates the authenticated bridge and current game world/session. The web AI terminal is conversational; it does not execute the game's slash commands.
 
 ## Adding a command
 

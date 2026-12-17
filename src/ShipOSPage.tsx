@@ -2,6 +2,8 @@ import { usePersistentState, localApi } from './localState'
 import { useSharedNavigation } from './navigation'
 import { RecordEditor } from './RecordEditor'
 import { MissionWorkspace } from './MissionWorkspace'
+import { Quarters } from './Quarters'
+import type { BedScan, QuartersState } from './quarters'
 import { buildMissionOpportunities, isHiredCrew } from './missions'
 import { MapPlanner, type MapPick } from './MapPlanner'
 import { cheatCredit, travelDistance, travelEstimate, type TravelPoint } from './travel'
@@ -432,6 +434,7 @@ export type TaggedGridTelemetry = TelemetryReading & {
 }
 
 export type TelemetryPacket = TelemetryReading & {
+  bedScan?: BedScan
   contacts?: TelemetryContactPacket[]
   fleetTag?: string
   fleetEligibleCount?: number
@@ -5999,6 +6002,7 @@ export function ShipOSPage({
   const [cargoItems, setCargoItems] = usePersistentState<CargoItem[]>('shipos-cargo-items', initialCargo)
   const [jobRecords, setJobRecords] = usePersistentState<JobRecord[]>('shipos-job-records', initialJobs)
   const [passengerFiles, setPassengerFiles] = usePersistentState<PassengerFile[]>('shipos-passenger-files', initialPassengerFiles)
+  const [quarters, setQuarters] = usePersistentState<QuartersState>('shipos-quarters', { sections: [], assignments: [] })
   const [bankEntries, setBankEntries] = usePersistentState<BankEntry[]>('shipos-bank-entries', createInitialBankEntries())
   const [waves, setWaves] = usePersistentState<Wave[]>('shipos-waves', createInitialWaves())
   const [autoWaveEnabled, setAutoWaveEnabled] = usePersistentState<boolean>('shipos-auto-wave-enabled', false)
@@ -8949,7 +8953,7 @@ export function ShipOSPage({
             <dl className="shipOsDataList">
               <div><dt>Monthly Payroll</dt><dd>{formatCredits(personnelPayroll)}</dd></div>
               <div><dt>Passenger Cabins</dt><dd>{activePassengerFiles} recorded passengers</dd></div>
-              <div><dt>Total Berths</dt><dd>Capacity not recorded</dd></div>
+              <div><dt>Bed assignments</dt><dd>Manage in Quarters</dd></div>
               <div><dt>Authority</dt><dd>Unassigned</dd></div>
             </dl>
             <p>Personnel records track billets, clearances, registry standing, medical readiness, quarters, credentials, payroll, and contract status for the player.</p>
@@ -9094,7 +9098,7 @@ export function ShipOSPage({
             <dl className="shipOsDataList">
               <div><dt>Captain</dt><dd>{captainName}</dd></div>
               <div><dt>First Officer</dt><dd>Unassigned</dd></div>
-              <div><dt>Cabins</dt><dd>6 passenger / 18 total berths</dd></div>
+              <div><dt>Cabins & beds</dt><dd>Detected beds and assigned sections in Quarters</dd></div>
               <div><dt>Last Port</dt><dd>Not recorded</dd></div>
               <div><dt>Current Leg</dt><dd>{currentVoyageLabel}</dd></div>
               <div><dt>Recorded complement</dt><dd>{currentSoulsAboard}: {activePersonnel} crew / {activePassengerFiles} passengers (records)</dd></div>
@@ -9131,7 +9135,7 @@ export function ShipOSPage({
             <dl className="shipOsDataList">
               <div><dt>Monthly Payroll</dt><dd>{formatCredits(personnelPayroll)}</dd></div>
               <div><dt>Passenger Cabins</dt><dd>{activePassengerFiles} recorded passengers</dd></div>
-              <div><dt>Total Berths</dt><dd>Capacity not recorded</dd></div>
+              <div><dt>Bed assignments</dt><dd>Manage in Quarters</dd></div>
               <div><dt>Authority</dt><dd>Unassigned</dd></div>
             </dl>
             <p>Personnel records track billets, clearances, registry standing, medical readiness, quarters, credentials, payroll, and contract status for the player.</p>
@@ -10360,6 +10364,10 @@ export function ShipOSPage({
         portrait={id => <PortraitTile portraitId={id} customPortraits={generatedPortraits} />}
         renderTool={renderTab} route={setJobAsNavigationTarget} settle={settleJobToBank}
         openProfile={member => startEditingCrewMember(member)} log={appendLog}
+        quarters={<Quarters worldId={isHostedTelemetry ? lastTelemetryPacket?.worldId || '' : worldId || ''} readOnly={readOnly} hosted={isHostedTelemetry} state={quarters} setState={setQuarters} crew={normalizedCrewMembers} passengers={passengerFiles} openPerson={(kind, id) => {
+          if (kind === 'crew') { const person = normalizedCrewMembers.find(member => member.id === id); if (person) startEditingCrewMember(person) }
+          else { const person = passengerFiles.find(file => file.id === id); if (person) startEditingPassengerFile(person) }
+        }} />}
         recordEditors={<details className="betaConfiguration"><summary>Detailed records <small>Locations · directory · ship configuration · medical · security · supplies</small></summary>
         <RecordEditor title="Locations" records={savedLocationRecords} setRecords={setSavedLocationRecords} template={{ id: '', name: '', body: '', className: '', x: 0, y: 0, z: 0, knowledgeState: 'OBSERVED', confidence: 'PROBABLE', altitude: '', gravity: '', atmosphere: '', landingSuitability: '', approachNotes: '', hazards: '', previousVisits: [], knownRoutes: [], pilotAnnotations: '', whyHere: '', relatedJobIds: [], relatedEntityIds: [], updatedAt: Date.now() } satisfies LocationRecord} choices={{ knowledgeState: ['DETECTED','OBSERVED','SURVEYED','VERIFIED','DISPUTED','OBSOLETE','DESTROYED'], confidence: ['CONFIRMED','PROBABLE','RUMOR','DISPUTED'] }} />
         <RecordEditor title="People & organizations" records={directoryEntities} setRecords={setDirectoryEntities} template={{ id: '', kind: 'Person', name: '', role: '', relationship: '', standing: 'PROBABLE', privacy: 'Shipboard', locationIds: [], jobIds: [], notes: '' } satisfies DirectoryEntity} choices={{ kind: ['Person','Organization','Ship','Faction'], standing: ['CONFIRMED','PROBABLE','RUMOR','DISPUTED'], privacy: ['Public','Shipboard','Sensitive'] }} />

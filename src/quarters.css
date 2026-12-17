@@ -1,0 +1,57 @@
+.quartersPage { display: grid; gap: 16px; color: #d5e8e2; }
+.quartersPage h2, .quartersPage h3, .quartersPage h4, .quartersPage p { margin: 0; }
+.quartersPage h2 { font-size: 30px; color: #edfff6; }
+.quartersPage h3 { font-size: 23px; }
+.quartersPage h4 { font-size: 21px; overflow-wrap: anywhere; }
+.quartersPage label { display: grid; gap: 7px; min-width: 0; color: #bbd5cd; font-size: 17px; }
+.quartersPage button, .quartersPage input, .quartersPage select { border: 1px solid #365c50; border-radius: 5px; padding: 8px 11px; background: #0a1914; color: #def3e9; font: inherit; font-size: 17px; }
+.quartersPage button { cursor: pointer; }
+.quartersPage button:hover:not(:disabled) { background: #193c2f; border-color: #7bd4a8; }
+.quartersPage button:disabled { opacity: .4; cursor: not-allowed; }
+.quartersPage input, .quartersPage select { width: 100%; min-width: 0; }
+.quartersPage :is(button, input, select, summary):focus-visible { outline: 2px solid #a0e7bb; outline-offset: 3px; }
+.quartersPageHeading { display: flex; justify-content: space-between; gap: 24px; align-items: flex-end; }
+.quartersPageHeading > div { display: grid; gap: 8px; }
+.quartersPageHeading > label { width: min(320px, 100%); flex-shrink: 0; }
+.quartersEyebrow { color: #8cc3a6; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; }
+.quartersNote, .quartersBed > header p { color: #a1bbb0; font-size: 16px; line-height: 1.45; }
+.quartersOverview { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; padding: 16px 18px; border: 1px solid #2c4a3d; border-radius: 8px; background: #0c1b16; }
+.quartersOverview b { color: #c6f6d7; font-size: 25px; margin-right: 4px; }
+.quartersOverview p { width: 100%; font-size: 15px; color: #a8bbaf; }
+.quartersInlineForm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
+.quartersInlineForm > label { flex: 1; min-width: min(250px, 100%); }
+.quartersAddSection { max-width: 720px; padding: 8px 0; }
+.quartersSection { border: 1px solid #304a3c; border-radius: 9px; overflow: hidden; background: #07120e; }
+.quartersSectionHeading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 16px; background: #101f18; }
+.quartersSectionHeading h3 { display: flex; align-items: baseline; flex-wrap: wrap; gap: 12px; overflow-wrap: anywhere; }
+.quartersSectionHeading h3 span, .quartersSectionHeading > p { color: #91ab9b; font-size: 15px; font-weight: 400; }
+.quartersSection > .quartersNote { padding: 18px; }
+.quartersActions { display: flex; flex-wrap: wrap; gap: 8px; }
+.quartersSectionHeading .quartersActions button { font-size: 15px; padding: 6px 9px; }
+.quartersBeds { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(350px, 100%), 1fr)); gap: 12px; padding: 14px; }
+.quartersBed { min-width: 0; display: grid; align-content: start; gap: 12px; padding: 15px; border: 1px solid #2c4638; border-radius: 6px; background: #0b1711; }
+.quartersBed > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 9px; }
+.quartersBed > header > div { display: grid; gap: 5px; min-width: 0; }
+.quartersTag { border: 1px solid #385a46; padding: 3px 7px; border-radius: 4px; color: #a6ccaf; font-size: 13px; }
+.quartersBedUnconfirmed { border-style: dashed; }
+.quartersBedUnconfirmed .quartersTag { border-color: #78623d; color: #e2c38e; }
+.quartersOwner { color: #e3f1dd; font-size: 18px; overflow-wrap: anywhere; }
+.quartersWarning { color: #efcd91; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.quartersNotice { border-left: 3px solid #8acf9f; padding: 10px 13px; background: #14261a; font-size: 17px; }
+.quartersConfirmation { display: grid; gap: 12px; width: 100%; padding: 13px; border: 1px solid #977b4d; border-radius: 6px; background: #282216; color: #f0d7ab; line-height: 1.45; }
+.quartersBedEditor { display: grid; gap: 12px; padding-top: 12px; border-top: 1px solid #35523d; }
+.quartersBedEditor .quartersReset { justify-self: start; font-size: 14px; margin-top: -5px; }
+.quartersBedDetails { border-top: 1px solid #2a4032; padding-top: 10px; color: #a2b9a9; font-size: 14px; }
+.quartersBedDetails summary { cursor: pointer; padding: 2px 0; }
+.quartersBedDetails dl { display: grid; gap: 7px; margin: 12px 0 0; }
+.quartersBedDetails dl > div { display: grid; grid-template-columns: 100px minmax(0, 1fr); gap: 10px; }
+.quartersBedDetails dd { margin: 0; overflow-wrap: anywhere; color: #c5d3c9; }
+.quartersUnassigned { border-style: dashed; }
+.quartersEmpty { display: grid; gap: 12px; border: 1px dashed #4b6554; border-radius: 9px; padding: 28px; color: #b4c7b9; line-height: 1.5; }
+@media (max-width: 720px) {
+  .quartersPageHeading { flex-direction: column; align-items: stretch; }
+  .quartersPageHeading > label { width: 100%; }
+  .quartersSectionHeading { align-items: flex-start; }
+  .quartersOverview { gap: 10px 16px; }
+  .quartersBeds { padding: 10px; }
+}

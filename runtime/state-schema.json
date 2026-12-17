@@ -620,6 +620,145 @@
       }
     }
   },
+  "shipos-quarters": {
+    "type": "object",
+    "fields": {
+      "sections": {
+        "type": "array",
+        "item": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string",
+              "optional": false
+            },
+            "worldId": {
+              "type": "string",
+              "optional": false
+            },
+            "shipId": {
+              "type": "string",
+              "optional": false
+            },
+            "label": {
+              "type": "string",
+              "optional": false
+            }
+          }
+        },
+        "optional": false
+      },
+      "assignments": {
+        "type": "array",
+        "item": {
+          "type": "object",
+          "fields": {
+            "worldId": {
+              "type": "string",
+              "optional": false
+            },
+            "shipId": {
+              "type": "string",
+              "optional": false
+            },
+            "bed": {
+              "type": "object",
+              "fields": {
+                "id": {
+                  "type": "string",
+                  "optional": false
+                },
+                "gridId": {
+                  "type": "string",
+                  "optional": false
+                },
+                "gridName": {
+                  "type": "string",
+                  "optional": false
+                },
+                "name": {
+                  "type": "string",
+                  "optional": false
+                },
+                "definitionId": {
+                  "type": "string",
+                  "optional": false
+                },
+                "x": {
+                  "type": "number",
+                  "optional": false
+                },
+                "y": {
+                  "type": "number",
+                  "optional": false
+                },
+                "z": {
+                  "type": "number",
+                  "optional": false
+                },
+                "functional": {
+                  "type": "boolean",
+                  "optional": false
+                },
+                "integrity": {
+                  "type": "number",
+                  "optional": false
+                }
+              },
+              "optional": false
+            },
+            "label": {
+              "type": "string",
+              "optional": false
+            },
+            "designation": {
+              "any": [
+                {
+                  "literal": "captain"
+                },
+                {
+                  "literal": "crew"
+                },
+                {
+                  "literal": "passenger"
+                },
+                {
+                  "literal": "medical"
+                }
+              ],
+              "optional": true
+            },
+            "sectionId": {
+              "type": "string",
+              "optional": true
+            },
+            "owner": {
+              "type": "object",
+              "fields": {
+                "kind": {
+                  "any": [
+                    {
+                      "literal": "crew"
+                    },
+                    {
+                      "literal": "passenger"
+                    }
+                  ],
+                  "optional": false
+                },
+                "id": {
+                  "type": "string",
+                  "optional": false
+                }
+              },
+              "optional": true
+            }
+          }
+        },
+        "optional": false
+      }
+    }
+  },
   "shipos-bank-entries": {
     "type": "array",
     "item": {
@@ -2031,6 +2170,81 @@
           {
             "type": "object",
             "fields": {
+              "bedScan": {
+                "type": "object",
+                "fields": {
+                  "version": {
+                    "literal": 1,
+                    "optional": false
+                  },
+                  "shipId": {
+                    "type": "string",
+                    "optional": false
+                  },
+                  "shipName": {
+                    "type": "string",
+                    "optional": false
+                  },
+                  "scannedAt": {
+                    "type": "string",
+                    "optional": false
+                  },
+                  "complete": {
+                    "type": "boolean",
+                    "optional": false
+                  },
+                  "beds": {
+                    "type": "array",
+                    "item": {
+                      "type": "object",
+                      "fields": {
+                        "id": {
+                          "type": "string",
+                          "optional": false
+                        },
+                        "gridId": {
+                          "type": "string",
+                          "optional": false
+                        },
+                        "gridName": {
+                          "type": "string",
+                          "optional": false
+                        },
+                        "name": {
+                          "type": "string",
+                          "optional": false
+                        },
+                        "definitionId": {
+                          "type": "string",
+                          "optional": false
+                        },
+                        "x": {
+                          "type": "number",
+                          "optional": false
+                        },
+                        "y": {
+                          "type": "number",
+                          "optional": false
+                        },
+                        "z": {
+                          "type": "number",
+                          "optional": false
+                        },
+                        "functional": {
+                          "type": "boolean",
+                          "optional": false
+                        },
+                        "integrity": {
+                          "type": "number",
+                          "optional": false
+                        }
+                      }
+                    },
+                    "optional": false
+                  }
+                },
+                "optional": true
+              },
               "contacts": {
                 "type": "array",
                 "item": {
@@ -3378,6 +3592,81 @@
             {
               "type": "object",
               "fields": {
+                "bedScan": {
+                  "type": "object",
+                  "fields": {
+                    "version": {
+                      "literal": 1,
+                      "optional": false
+                    },
+                    "shipId": {
+                      "type": "string",
+                      "optional": false
+                    },
+                    "shipName": {
+                      "type": "string",
+                      "optional": false
+                    },
+                    "scannedAt": {
+                      "type": "string",
+                      "optional": false
+                    },
+                    "complete": {
+                      "type": "boolean",
+                      "optional": false
+                    },
+                    "beds": {
+                      "type": "array",
+                      "item": {
+                        "type": "object",
+                        "fields": {
+                          "id": {
+                            "type": "string",
+                            "optional": false
+                          },
+                          "gridId": {
+                            "type": "string",
+                            "optional": false
+                          },
+                          "gridName": {
+                            "type": "string",
+                            "optional": false
+                          },
+                          "name": {
+                            "type": "string",
+                            "optional": false
+                          },
+                          "definitionId": {
+                            "type": "string",
+                            "optional": false
+                          },
+                          "x": {
+                            "type": "number",
+                            "optional": false
+                          },
+                          "y": {
+                            "type": "number",
+                            "optional": false
+                          },
+                          "z": {
+                            "type": "number",
+                            "optional": false
+                          },
+                          "functional": {
+                            "type": "boolean",
+                            "optional": false
+                          },
+                          "integrity": {
+                            "type": "number",
+                            "optional": false
+                          }
+                        }
+                      },
+                      "optional": false
+                    }
+                  },
+                  "optional": true
+                },
                 "contacts": {
                   "type": "array",
                   "item": {

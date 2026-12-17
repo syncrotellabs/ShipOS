@@ -8,6 +8,7 @@ if not exist "%SOURCE%\Data\Scripts\ShipOSLocalTelemetry\ShipOSLocalTelemetrySes
 if not exist "%SOURCE%\Data\Scripts\ShipOSLocalTelemetry\ShipOSCrew.cs" goto missing_source
 if not exist "%SOURCE%\Data\Scripts\ShipOSLocalTelemetry\ShipOSCommands.cs" goto missing_source
 if not exist "%SOURCE%\Data\Scripts\ShipOSLocalTelemetry\ShipOSNavigation.cs" goto missing_source
+if not exist "%SOURCE%\Data\Scripts\ShipOSLocalTelemetry\ShipOSBeds.cs" goto missing_source
 
 echo Installing ShipOSLocalTelemetry to:
 echo %TARGET%

@@ -59,11 +59,13 @@ export async function buildDownloads(outputDir = path.join(root, 'public/shipos/
     [`${scripts}/ShipOSCrew.cs`, await read(`${modRoot}/${scripts}/ShipOSCrew.cs`)],
     [`${scripts}/ShipOSCommands.cs`, await readFile(commandHelpFile)],
     [`${scripts}/ShipOSNavigation.cs`, await read(`${modRoot}/${scripts}/ShipOSNavigation.cs`)],
+    [`${scripts}/ShipOSBeds.cs`, await read(`${modRoot}/${scripts}/ShipOSBeds.cs`)],
     ['install-shipos-local-telemetry-mod.cmd', await read(`${modRoot}/install-shipos-local-telemetry-mod.cmd`)],
     ['README.md', (await read(`${modRoot}/README.md`)).toString().replace('../../../../docs/MISSION_CONTROL.md', 'docs/MISSION_CONTROL.md')],
     ['docs/MISSION_CONTROL.md', await read('docs/MISSION_CONTROL.md')],
     ['docs/REMOTE_GAME_BRIDGE.md', await read('docs/REMOTE_GAME_BRIDGE.md')],
     ['docs/NAVIGATION.md', await read('docs/NAVIGATION.md')],
+    ['docs/QUARTERS.md', await read('docs/QUARTERS.md')],
     ['LICENSE', await read('LICENSE')],
   ])
   const collector = zip([
@@ -73,6 +75,7 @@ export async function buildDownloads(outputDir = path.join(root, 'public/shipos/
     ['README.md', await read('docs/REMOTE_GAME_BRIDGE.md')],
     ['docs/MISSION_CONTROL.md', await read('docs/MISSION_CONTROL.md')],
     ['docs/NAVIGATION.md', await read('docs/NAVIGATION.md')],
+    ['docs/QUARTERS.md', await read('docs/QUARTERS.md')],
     ['LICENSE', await read('LICENSE')],
   ])
   await mkdir(outputDir, { recursive: true })

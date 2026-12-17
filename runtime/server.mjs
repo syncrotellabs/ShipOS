@@ -7,6 +7,7 @@ import { networkInterfaces } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validStateField } from './validate.mjs'
+import { createBedStore, validateBedScan, validateQuartersState } from './quarters.mjs'
 import { createCrewCommands, crewCommandName, crewResultName, serializeCrewEnvelope } from './crew-commands.mjs'
 import { gameCommandHelp, isHelpRequest } from './command-reference.mjs'
 import { createNavigationStore, navigationEnvelope, navigationFileName, serializeNavigation, validateNavigationPlan, validNavigationWorld } from './navigation.mjs'
@@ -39,6 +40,7 @@ export function validateState(state) {
   for (const [key, value] of Object.entries(state)) {
     if (!/^shipos-[a-z0-9-]{1,90}$/.test(key) || key.startsWith('shipos-sync-')) throw fail(400, 'Invalid state key.')
     if (!validStateField(key, value)) throw fail(400, `Invalid record structure in ${key}. No changes were saved.`)
+    if (key === 'shipos-quarters') validateQuartersState(value)
     if (value === undefined || JSON.stringify(value).length > 3_000_000) throw fail(413, 'A campaign field is too large.')
   }
   if (JSON.stringify(state).length > 12_000_000) throw fail(413, 'Campaign exceeds the 12 MB limit. Export images separately.')
@@ -65,6 +67,7 @@ export function validatePacket(packet) {
     }
   }
   if (packet.worldId !== undefined && !/^[a-zA-Z0-9_-]{8,80}$/.test(packet.worldId)) throw fail(400, 'Invalid world identity.')
+  if (packet.bedScan !== undefined) validateBedScan(packet.bedScan, packet)
   if (JSON.stringify(packet).length > 2_000_000) throw fail(413, 'Telemetry packet is too large.')
   return packet
 }
@@ -102,6 +105,7 @@ export async function createShipOsServer(options = {}) {
   }
   const setSetting = (key, value) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key, JSON.stringify(value))
   const navigation = createNavigationStore(db, 'local')
+  const beds = createBedStore(db)
   const aiSettings = () => {
     const saved = getSetting('ai', {})
     return { model: String(saved.model || ''), enabled: Boolean(saved.enabled), host: safeAiHost(saved.host) }
@@ -263,7 +267,7 @@ export async function createShipOsServer(options = {}) {
     return worldState()
   }
   const status = () => ({
-    version: '0.2.0-beta.10', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    version: '0.2.0-beta.11', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
     telemetry: { connected: Boolean(latest) && Date.now() - Date.parse(latest.stamp) < 15_000, stamp: latest?.stamp ?? null, accepted, rejected, error: lastError, watchFile, stableWorldIdentity: Boolean(latest?.worldId) },
     sharing: { enabled: Boolean(lanServer), address: lanAddress, url: lanAddress ? `http://${lanAddress}:${localPort}/` : null, addresses: addresses() },
     ai: aiSettings(),
@@ -534,6 +538,7 @@ export async function createShipOsServer(options = {}) {
     lastError = ''
     accepted++
     db.prepare('INSERT INTO packets(worldId,stamp,packet) VALUES (?,?,?)').run(id, packet.stamp, JSON.stringify(packet))
+    beds.observe(packet)
     db.prepare('DELETE FROM packets WHERE id NOT IN (SELECT id FROM packets ORDER BY id DESC LIMIT 1000)').run()
     db.prepare('DELETE FROM packets WHERE id IN (SELECT id FROM (SELECT id, SUM(length(packet)) OVER (ORDER BY id DESC) AS bytes FROM packets) WHERE bytes > 32000000)').run()
     void relayTelemetry(packet)
@@ -681,6 +686,11 @@ export async function createShipOsServer(options = {}) {
           return json(res, 200, value)
         }
         if (route === '/api/state' && req.method === 'GET') return json(res, 200, worldState())
+        if (route === '/api/quarters/beds' && req.method === 'GET') {
+          const worldId = url.searchParams.get('worldId')
+          if (worldId !== activeWorld) throw fail(409, 'The game world changed. Reload its quarters records.')
+          return json(res, 200, beds.read(worldId))
+        }
         if (route === '/api/navigation' && ['GET', 'PUT'].includes(req.method)) {
           const body = req.method === 'PUT' ? await bodyJson(req, 4096) : { worldId: url.searchParams.get('worldId') }
           if (body.worldId !== activeWorld || !validNavigationWorld(activeWorld)) throw fail(409, 'The game world changed or has no stable identity. Wait for telemetry.')
