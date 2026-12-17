@@ -15,6 +15,7 @@ Scans are capped at 512 beds, 128 mechanically attached grids, and 100,000 block
 ## Organize accommodation
 
 - Select a scanned ship. Add sections such as "Deck 2 — Crew" or "Passenger cabins"; rename, reorder, or remove them.
+- Check **Select bed** on several cards (or **Select all beds**), choose **Move selected beds to**, then **Move selected beds**. Choose **Unassigned** to clear their section. This is one saved update, preserving each label, designation and owner; missing saved beds can be organized too. Finish or cancel individual bed edits before selecting beds. Selection clears when changing ships/worlds. If a selected bed moves or a section disappears, review the selection before retrying.
 - A bed can have a ShipOS label, a section, a designation (**Captain**, **Crew**, **Passenger**, or **Medical**), and one assigned crew member or passenger. Leaving a bed unassigned or not designated is valid.
 - Designation describes the berth's purpose, not the person's employment. A crew member or passenger can occupy a Medical berth; Captain is a berth designation, not a separate personnel record type. Medical does not imply treatment, occupancy detection, or a different physical block. Unknown modded medical furniture still requires an explicit supported definition.
 - Removing a section moves its beds to Unassigned and retains their labels and owners. No physical bed is deleted.

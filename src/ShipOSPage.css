@@ -4538,6 +4538,11 @@ body.shipOsFullscreenActive {
 .missionCards h4 { color: #82d8b6; margin: 20px 0 6px; }
 .missionFormGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; }
 .missionEditor { padding: 24px; margin: 18px 0; }
+.npcDeploymentDetails { display: grid; gap: 12px; overflow-wrap: anywhere; }
+.npcDeploymentDetails > div { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.npcDeploymentDetails dt { min-width: 210px; color: #9fbcac; }
+.npcDeploymentDetails dd { margin: 0; }
+.npcSuitSwatch { display: inline-block; width: 18px; height: 18px; margin-right: 8px; border: 1px solid #d6eadf; vertical-align: middle; }
 .missionEditor label, .mapPlanner label { display: grid; gap: 6px; margin-bottom: 12px; }
 .missionEditor input, .missionEditor select, .missionEditor textarea, .mapPlanner input, .mapPlanner select { width: 100%; min-width: 0; padding: 10px; border: 1px solid #385149; background: #081310; color: #e0f1e8; border-radius: 5px; font: inherit; box-sizing: border-box; }
 .missionEditor textarea { min-height: 80px; }

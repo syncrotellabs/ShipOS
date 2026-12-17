@@ -1,4 +1,13 @@
-# ShipOS 0.2.0-beta.11 quarters and bed sections
+# ShipOS 0.2.0-beta.12 bulk quarters and NPC deployment review
+
+Date: 2026-12-17. App/helper update; telemetry mod **2026.12.17.4** is unchanged.
+
+- Select multiple beds using checkboxes, select all, and move the selection to a section or Unassigned in one update. Owners, labels and designations are preserved. Stale selections, capacity limits and open bed editors are guarded.
+- Added the local **Review NPC deployment** panel for saved hired profiles: parameters, assigned berth, readiness, prior creation receipt and explicit in-game approval instructions. Review fingerprints reject changed profiles/berths/sessions before a new command is queued. No live NPCs are spawned by opening the panel or organizing beds.
+- Established the [NPC deployment architecture](NPC_DEPLOYMENT.md) around the existing durable AiEnabled command queue. Physical NPC tracking, follow/work orders and bed interactions are future stages. Creation receipts are not live NPC status. Hosted game-control permissions are unchanged.
+- Rebuilt the unsigned Windows installer and collector downloads. Existing beta.11 collectors/mods remain compatible; update the computer hosting ShipOS for the new local deployment review. Automated tests use isolated fixtures, not the live Windows game.
+
+## Previous: 0.2.0-beta.11 quarters and bed sections
 
 Date: 2026-12-17. Quarters and bed management update; detection requires mod **2026.12.17.4**.
 

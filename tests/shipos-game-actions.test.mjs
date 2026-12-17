@@ -19,6 +19,56 @@ function fixture(t) {
 }
 const resultFor = (command, status = 'confirmed') => ({ version: '1', id: command.id, session: command.session, world: command.world, status, entityId: '123456789123456789', message: Buffer.from('Game confirmed').toString('base64') })
 
+test('deployment review uses saved parameters and a crew berth without issuing game commands', t => {
+  const { db, queue, context } = fixture(t)
+  context.state['shipos-quarters'] = { sections: [{ worldId: context.worldId, shipId: 'ship-a', id: 'medical', label: 'Sickbay' }], assignments: [
+    { worldId: context.worldId, shipId: 'ship-a', bed: { id: 'passenger-bed', name: 'Passenger bed' }, label: '', owner: { kind: 'passenger', id: member.id } },
+    { worldId: 'other-world', shipId: 'ship-a', bed: { id: 'other-bed', name: 'Other bed' }, label: '', owner: { kind: 'crew', id: member.id } },
+    { worldId: context.worldId, shipId: 'ship-a', bed: { id: 'crew-bed', name: 'Inset bed' }, label: 'Medical 01', sectionId: 'medical', designation: 'medical', owner: { kind: 'crew', id: member.id } },
+  ] }
+  const input = { worldId: context.worldId, crewId: member.id }
+  const plan = queue.plan(input)
+  assert.equal(plan.canRequest, true)
+  assert.equal(plan.profile.name, 'Ada')
+  assert.equal(plan.berth.bedId, 'crew-bed')
+  assert.equal(plan.berth.sectionLabel, 'Sickbay')
+  assert.match(plan.warnings.join(' '), /Medical berth/)
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM crew_commands').get().n, 0)
+  assert.equal(queue.deliver(context.deviceId), null)
+  context.packet.stamp = new Date(Date.now() + 1000).toISOString()
+  assert.equal(queue.plan(input).fingerprint, plan.fingerprint, 'telemetry ticks do not invalidate review')
+  context.state['shipos-quarters'].assignments[2].label = 'Medical 02'
+  assert.throws(() => queue.request({ ...input, fingerprint: plan.fingerprint }), /changed/)
+  const next = queue.plan(input)
+  const receipt = queue.request({ ...input, fingerprint: next.fingerprint })
+  assert.equal(queue.request({ ...input, fingerprint: next.fingerprint }).id, receipt.id)
+  assert.equal(queue.plan(input).canRequest, false)
+  const command = queue.deliver(context.deviceId)
+  assert.equal(command.name, Buffer.from('Ada').toString('base64'))
+  assert.equal(command.bedId, undefined, 'berth is never a spawn coordinate or NPC order')
+  queue.accept(resultFor(command), context.deviceId)
+  const confirmed = queue.plan(input)
+  assert.equal(confirmed.previous.entityId, '123456789123456789')
+  assert.match(confirmed.blockers.join(' '), /does not prove.*still alive/)
+})
+
+test('deployment review invalidates changed profile, session and bridge; reports offline or unhired blockers', t => {
+  const { queue, context } = fixture(t)
+  const input = { worldId: context.worldId, crewId: member.id }
+  const initial = queue.plan(input)
+  assert.equal(initial.berth, null)
+  for (const change of [() => { context.state['shipos-crew-roster'] = [{ ...member, name: 'Ada New' }] }, () => { context.packet.sessionId = 'session-changed' }, () => { context.deviceId = 'device-new' }]) {
+    const plan = queue.plan(input); change()
+    assert.throws(() => queue.request({ ...input, fingerprint: plan.fingerprint }), /changed/)
+  }
+  context.transport = false
+  assert.equal(queue.plan(input).canRequest, false)
+  context.state['shipos-crew-roster'] = [{ ...member, employment: 'available' }]
+  assert.equal(queue.plan(input).profile, null)
+  assert.match(queue.plan(input).blockers.join(' '), /hire them/)
+  assert.throws(() => queue.plan({ ...input, worldId: 'another-world' }), /world changed/)
+})
+
 test('NPC queue requires a fresh supported session and a saved hired profile', t => {
   const { queue, context } = fixture(t)
   const request = () => queue.request({ worldId: context.worldId, crewId: member.id })
@@ -94,7 +144,14 @@ test('local admin authorizes commands; a bridge can only deliver matching receip
   const initial = await (await request('/api/state')).json()
   assert.equal((await request('/api/state', { worldId: initial.worldId, expectedRevision: initial.revision, state: { 'shipos-crew-roster': [member] } }, 'PUT')).status, 200)
   assert.equal((await fetch(app.url + '/api/admin/crew/spawn', { method: 'POST', headers: { 'X-ShipOS-Client': 'local-beta', 'Content-Type': 'application/json' }, body: JSON.stringify({ worldId: initial.worldId, crewId: member.id }) })).status, 401)
-  assert.equal((await request('/api/admin/crew/spawn', { worldId: initial.worldId, crewId: member.id })).status, 202)
+  const planUrl = `/api/admin/crew/plan?worldId=${initial.worldId}&crewId=${member.id}`
+  assert.equal((await fetch(app.url + planUrl)).status, 401)
+  assert.equal((await (await request('/api/crew')).json()).canRequest, true)
+  const plan = await (await request(planUrl)).json()
+  assert.equal(plan.canRequest, true)
+  assert.equal((await exchange({})).crewCommand, null)
+  assert.equal((await request('/api/admin/crew/spawn', { worldId: initial.worldId, crewId: member.id, fingerprint: 'stale' })).status, 409)
+  assert.equal((await request('/api/admin/crew/spawn', { worldId: initial.worldId, crewId: member.id, fingerprint: plan.fingerprint })).status, 202)
   const deployed = (await exchange({})).crewCommand
   assert.equal(deployed.role, 'REPAIR')
   await exchange({ crewResult: resultFor(deployed) })

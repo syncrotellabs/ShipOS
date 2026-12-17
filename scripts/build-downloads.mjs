@@ -66,16 +66,19 @@ export async function buildDownloads(outputDir = path.join(root, 'public/shipos/
     ['docs/REMOTE_GAME_BRIDGE.md', await read('docs/REMOTE_GAME_BRIDGE.md')],
     ['docs/NAVIGATION.md', await read('docs/NAVIGATION.md')],
     ['docs/QUARTERS.md', await read('docs/QUARTERS.md')],
+    ['docs/NPC_DEPLOYMENT.md', await read('docs/NPC_DEPLOYMENT.md')],
     ['LICENSE', await read('LICENSE')],
   ])
   const collector = zip([
     ['runtime/game-bridge.mjs', await read('runtime/game-bridge.mjs')],
     ['runtime/crew-commands.mjs', await read('runtime/crew-commands.mjs')],
+    ['runtime/npc-deployment.mjs', await read('runtime/npc-deployment.mjs')],
     ['runtime/navigation.mjs', await read('runtime/navigation.mjs')],
     ['README.md', await read('docs/REMOTE_GAME_BRIDGE.md')],
     ['docs/MISSION_CONTROL.md', await read('docs/MISSION_CONTROL.md')],
     ['docs/NAVIGATION.md', await read('docs/NAVIGATION.md')],
     ['docs/QUARTERS.md', await read('docs/QUARTERS.md')],
+    ['docs/NPC_DEPLOYMENT.md', await read('docs/NPC_DEPLOYMENT.md')],
     ['LICENSE', await read('LICENSE')],
   ])
   await mkdir(outputDir, { recursive: true })

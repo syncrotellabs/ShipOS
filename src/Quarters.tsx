@@ -1,7 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
 import { localApi } from './localState'
 import {
-  addQuartersSection, bedAssignmentSignature, bedKey, buildQuartersRows, buildQuartersShips, findOwnerBed,
+  addQuartersSection, assignBedsToSection, bedAssignmentSignature, bedKey, buildQuartersRows, buildQuartersShips, findOwnerBed,
   quartersPeople, removeQuartersSection, renameQuartersSection, reorderQuartersSection,
   saveBedAssignment, QUARTERS_SECTION_LIMIT,
   type BedAssignment, type BedDesignation, type BedOwner, type BedScan, type QuartersBedRow,
@@ -36,10 +36,18 @@ function BedCard(props: {
   row: QuartersBedRow; worldId: string; readOnly: boolean; sections: QuartersSection[]
   people: QuartersPerson[]; save: (assignment: BedAssignment, confirmedFrom: string | undefined, expectedSignature: string) => boolean
   findConflict: (owner: BedOwner) => BedAssignment | undefined
+  selected: boolean; select: (selected: boolean) => void
+  selectionLocked: boolean; hasSelection: boolean; reportEditing: Dispatch<SetStateAction<string[]>>
   openPerson?: QuartersProps['openPerson']
 }) {
   const { row } = props
   const [editing, setEditing] = useState(false)
+  const { reportEditing } = props
+  useEffect(() => {
+    if (!editing) return
+    reportEditing(ids => [...new Set([...ids, row.bed.id])])
+    return () => reportEditing(ids => ids.filter(id => id !== row.bed.id))
+  }, [editing, row.bed.id, reportEditing])
   const [label, setLabel] = useState('')
   const [sectionId, setSectionId] = useState('')
   const [owner, setOwner] = useState('')
@@ -53,12 +61,13 @@ function BedCard(props: {
   const unresolved = Boolean(assigned && (!person || !person.eligible))
   const formDisabled = props.readOnly || Boolean(moveRequest)
   return <article aria-label={`${row.label} bed`} className={`quartersBed${row.availability !== 'detected' ? ' quartersBedUnconfirmed' : ''}`}>
+    <label className="quartersBedSelect"><input type="checkbox" aria-label={`Select ${row.label}`} checked={props.selected} disabled={props.readOnly || props.selectionLocked} onChange={event => props.select(event.target.checked)} />Select bed</label>
     <header><div><h4>{row.label}</h4><p>{row.bed.gridName || 'Ship grid'} · {row.bed.name || 'Unnamed bed'}</p></div><span className="quartersTag">{row.availability === 'detected' ? row.bed.functional ? 'Functional' : 'Not functional' : row.availability === 'not-seen' ? 'Not seen in last complete scan' : 'Presence unconfirmed'}</span></header>
     <p className="quartersNote">Designation: {row.assignment?.designation ? designationNames[row.assignment.designation] : 'Not designated'}</p>
     <p className={unresolved ? 'quartersWarning' : 'quartersOwner'}>{assigned ? `${assigned.kind === 'crew' ? 'Crew' : 'Passenger'} · ${person?.name || `Missing profile (${assigned.id})`}${person && !person.eligible ? ' · no longer eligible for a new berth' : ''}` : 'No owner assigned'}</p>
     {row.relocated && <p className="quartersWarning">This bed moved from another ship. Its owner is preserved; choose a section on this ship.</p>}
     {row.availability !== 'detected' && <p className="quartersNote">{row.availability === 'not-seen' ? 'It may have been removed or moved outside the scanned ship. Its saved label and owner are kept.' : 'The latest scan is missing or incomplete. Absence is not proof that this bed was removed.'}</p>}
-    {!editing && <div className="quartersActions"><button type="button" disabled={props.readOnly} onClick={() => { setLabel(row.assignment?.label || ''); setSectionId(row.sectionId || ''); setOwner(ownerKey(assigned)); setDesignation(row.assignment?.designation || ''); setEditBaseline(bedAssignmentSignature(row.assignment)); setEditError(''); setMoveRequest(null); setEditing(true) }}>Edit bed</button>{person && props.openPerson && <button type="button" disabled={props.readOnly} title={props.readOnly ? 'Editing personnel records requires write access.' : undefined} onClick={() => props.openPerson?.(person.kind, person.id)}>Open {person.kind === 'crew' ? 'crew' : 'passenger'} record</button>}</div>}
+    {!editing && <div className="quartersActions"><button type="button" disabled={props.readOnly || props.hasSelection} onClick={() => { setLabel(row.assignment?.label || ''); setSectionId(row.sectionId || ''); setOwner(ownerKey(assigned)); setDesignation(row.assignment?.designation || ''); setEditBaseline(bedAssignmentSignature(row.assignment)); setEditError(''); setMoveRequest(null); setEditing(true) }}>Edit bed</button>{person && props.openPerson && <button type="button" disabled={props.readOnly} title={props.readOnly ? 'Editing personnel records requires write access.' : undefined} onClick={() => props.openPerson?.(person.kind, person.id)}>Open {person.kind === 'crew' ? 'crew' : 'passenger'} record</button>}</div>}
     {editing && <form className="quartersBedEditor" aria-label={`Edit ${row.label}`} onSubmit={event => {
       event.preventDefault()
       if (formDisabled) return
@@ -103,6 +112,9 @@ export function Quarters(props: QuartersProps) {
   const [notice, setNotice] = useState('')
   const [selectedShip, setSelectedShip] = useState('')
   const [newSection, setNewSection] = useState('')
+  const [selection, setSelection] = useState<{ scope: string; ids: string[] }>({ scope: '', ids: [] })
+  const [targetSection, setTargetSection] = useState('')
+  const [editingBeds, setEditingBeds] = useState<string[]>([])
   useEffect(() => {
     let cancelled = false, busy = false
     setCatalog(null); setLoadError(''); setWorldMismatch(false); setNotice(''); setSelectedShip(''); setNewSection('')
@@ -132,6 +144,15 @@ export function Quarters(props: QuartersProps) {
   const rows = buildQuartersRows(props.worldId, scans, props.state).filter(item => item.shipId === ship?.id)
   const people = quartersPeople(props.crew, props.passengers)
   const readOnly = props.readOnly || worldMismatch
+  const selectionScope = `${props.worldId}:${ship?.id || ''}`
+  const selectedIds = selection.scope === selectionScope ? selection.ids : []
+  const selectionValid = selectedIds.every(id => rows.some(row => row.bed.id === id))
+  const targetValid = !targetSection || sections.some(section => section.id === targetSection)
+  useEffect(() => { setSelection({ scope: selectionScope, ids: [] }); setTargetSection('') }, [selectionScope])
+  const selectBed = (id: string, selected: boolean) => setSelection(current => {
+    const ids = current.scope === selectionScope ? current.ids : []
+    return { scope: selectionScope, ids: selected ? [...new Set([...ids, id])] : ids.filter(value => value !== id) }
+  })
   const edit = (transform: (state: QuartersState) => QuartersState, message: string) => {
     if (readOnly) return false
     try { props.setState(transform(props.state)); setNotice(message); return true } catch (error) { setNotice((error as Error).message); return false }
@@ -152,7 +173,7 @@ export function Quarters(props: QuartersProps) {
   }
   const renderBeds = (sectionId?: string) => {
     const items = rows.filter(row => row.sectionId === sectionId)
-    return items.length ? <div className="quartersBeds">{items.map(row => <BedCard key={bedKey(props.worldId, row.bed.id)} row={row} worldId={props.worldId} readOnly={readOnly} sections={sections} people={people} save={save} findConflict={owner => findOwnerBed(props.state, props.worldId, owner, row.bed.id)} openPerson={props.openPerson} />)}</div> : <p className="quartersNote">{sectionId ? 'No beds in this section. Edit a detected bed to place it here.' : 'All known beds are in a section.'}</p>
+    return items.length ? <div className="quartersBeds">{items.map(row => <BedCard key={bedKey(props.worldId, row.bed.id)} row={row} worldId={props.worldId} readOnly={readOnly} sections={sections} people={people} save={save} findConflict={owner => findOwnerBed(props.state, props.worldId, owner, row.bed.id)} selectionLocked={editingBeds.length > 0} hasSelection={selectedIds.length > 0} reportEditing={setEditingBeds} selected={selectedIds.includes(row.bed.id)} select={selected => selectBed(row.bed.id, selected)} openPerson={props.openPerson} />)}</div> : <p className="quartersNote">{sectionId ? 'No beds in this section. Edit a detected bed to place it here.' : 'All known beds are in a section.'}</p>
   }
   return <section className="quartersPage" aria-label="Ship quarters">
     <header className="quartersPageHeading"><div><p className="quartersEyebrow">Ship accommodation</p><h2>Quarters</h2><p>Group detected beds into sections and assign a crew member or passenger to each berth.</p></div>{ship && <label>Ship<select value={ship.id} onChange={event => { setSelectedShip(event.target.value); setNotice(''); setNewSection('') }}>{ships.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}</header>
@@ -167,7 +188,12 @@ export function Quarters(props: QuartersProps) {
       {!rows.length && <p className="quartersNote">{ship.scan?.complete ? 'No beds were detected on this ship. You can still plan sections below.' : 'No beds are available from this partial scan yet. Saved sections can still be managed below.'}</p>}
       <form className="quartersAddSection quartersInlineForm" onSubmit={event => { event.preventDefault(); if (edit(state => addQuartersSection(state, { id: `section-${crypto.randomUUID()}`, worldId: props.worldId, shipId: ship.id, label: newSection }), 'Section added.')) setNewSection('') }}><label>New section<input placeholder="e.g. Crew deck / Guest cabins" maxLength={80} required disabled={readOnly || props.state.sections.length >= QUARTERS_SECTION_LIMIT} value={newSection} onChange={event => setNewSection(event.target.value)} /></label><button type="submit" disabled={readOnly || !newSection.trim() || props.state.sections.length >= QUARTERS_SECTION_LIMIT}>Add section</button></form>
       {props.state.sections.length >= QUARTERS_SECTION_LIMIT && <p className="quartersWarning">Section limit reached ({QUARTERS_SECTION_LIMIT}). Remove an unused section to add another.</p>}
-      {sections.map((section, index) => <section key={`${props.worldId}:${section.id}`} className="quartersSection" aria-label={section.label}><SectionHeading section={section} count={rows.filter(row => row.sectionId === section.id).length} readOnly={readOnly} first={index === 0} last={index === sections.length - 1} rename={label => edit(state => renameQuartersSection(state, props.worldId, section.id, label), 'Section renamed.')} reorder={direction => { edit(state => reorderQuartersSection(state, props.worldId, ship.id, section.id, direction), 'Section order updated.') }} remove={() => { edit(state => removeQuartersSection(state, props.worldId, ship.id, section.id), 'Section removed. Bed labels, designations, and owners were preserved.') }} />{renderBeds(section.id)}</section>)}
+      {rows.length > 0 && <form className="quartersBulk" aria-label="Assign selected beds to section" onSubmit={event => {
+        event.preventDefault()
+        if (editingBeds.length || !selectionValid || !targetValid) return
+        if (edit(state => assignBedsToSection(state, scans, props.worldId, ship.id, selectedIds, targetSection || undefined), `${selectedIds.length} beds moved to ${sections.find(section => section.id === targetSection)?.label || 'Unassigned'}. Labels, designations, and owners were preserved.`)) setSelection({ scope: selectionScope, ids: [] })
+      }}><strong>{selectedIds.length} beds selected</strong><div className="quartersActions"><button type="button" disabled={readOnly || editingBeds.length > 0} onClick={() => setSelection({ scope: selectionScope, ids: rows.map(row => row.bed.id) })}>Select all beds</button><button type="button" disabled={!selectedIds.length} onClick={() => setSelection({ scope: selectionScope, ids: [] })}>Clear selection</button></div><label>Move selected beds to<select value={targetSection} disabled={readOnly} onChange={event => setTargetSection(event.target.value)}><option value="">Unassigned</option>{!targetValid && <option value={targetSection} disabled>Section removed — choose another</option>}{sections.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}</select></label><button type="submit" disabled={readOnly || editingBeds.length > 0 || !selectedIds.length || !selectionValid || !targetValid}>Move selected beds</button><p className="quartersNote">Only the section changes. Owners, designations and labels stay with each bed. Missing saved beds can also be organized.</p>{editingBeds.length > 0 && <p className="quartersNote">Finish or cancel bed edits before selecting beds.</p>}{!selectionValid && <p role="alert" className="quartersWarning">A selected bed moved or disappeared. Clear or refresh your selection before moving beds.</p>}</form>}
+      {sections.map((section, index) => <section key={`${props.worldId}:${section.id}`} className="quartersSection" aria-label={section.label}><SectionHeading section={section} count={rows.filter(row => row.sectionId === section.id).length} readOnly={readOnly || editingBeds.length > 0} first={index === 0} last={index === sections.length - 1} rename={label => edit(state => renameQuartersSection(state, props.worldId, section.id, label), 'Section renamed.')} reorder={direction => { edit(state => reorderQuartersSection(state, props.worldId, ship.id, section.id, direction), 'Section order updated.') }} remove={() => { edit(state => removeQuartersSection(state, props.worldId, ship.id, section.id), 'Section removed. Bed labels, designations, and owners were preserved.') }} />{renderBeds(section.id)}</section>)}
       <section className="quartersSection quartersUnassigned" aria-label="Unassigned beds"><header className="quartersSectionHeading"><h3>Unassigned <span>{rows.filter(row => !row.sectionId).length} beds</span></h3><p>No section selected</p></header>{renderBeds()}</section>
     </>}
   </section>

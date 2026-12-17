@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { buildNpcDeploymentPlan, npcProfile } from './npc-deployment.mjs'
 
 const fail = message => Object.assign(Error(message), { status: 409 })
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{8,100}$/.test(value)
@@ -50,20 +51,28 @@ export function createCrewCommands(db, context, clock = Date.now) {
     expire()
     return { ...availability(), credits: availability(true), requests: db.prepare('SELECT * FROM crew_commands WHERE worldId=? ORDER BY createdAt DESC LIMIT 500').all(context().worldId).map(publicRow) }
   }
-  const request = ({ worldId, crewId } = {}) => {
+  const plan = ({ worldId, crewId } = {}) => {
+    expire()
+    const current = context()
+    if (worldId !== current.worldId) throw fail('The game world changed. Reload before reviewing crew.')
+    if (!identity(crewId)) throw fail('Choose a saved crew profile.')
+    const previous = db.prepare('SELECT * FROM crew_commands WHERE worldId=? AND crewId=? ORDER BY createdAt DESC LIMIT 1').get(worldId, crewId)
+    const pending = Boolean(db.prepare("SELECT 1 FROM crew_commands WHERE worldId=? AND status IN ('queued','awaiting-approval')").get(worldId))
+    return buildNpcDeploymentPlan(current, crewId, availability(), previous && publicRow(previous), pending)
+  }
+  const request = ({ worldId, crewId, fingerprint } = {}) => {
     expire()
     const current = context()
     if (worldId !== current.worldId) throw fail('The game world changed. Reload before deploying crew.')
     const ready = availability()
     if (!ready.available) throw fail(ready.reason)
-    const member = current.state['shipos-crew-roster']?.find(item => item.id === crewId)
-    if (!member || (member.employment ? member.employment !== 'hired' : ['Applicant', 'Candidate'].includes(member.clearance))) throw fail('Save this contact and hire them before requesting an NPC.')
+    let profile
+    try { profile = npcProfile(current.state['shipos-crew-roster']?.find(item => item.id === crewId)) } catch (error) { throw fail(error.message) }
     const existing = db.prepare("SELECT * FROM crew_commands WHERE worldId=? AND crewId=? AND status!='failed' ORDER BY createdAt DESC LIMIT 1").get(worldId, crewId)
     if (existing) return publicRow(existing)
     if (db.prepare("SELECT 1 FROM crew_commands WHERE worldId=? AND status IN ('queued','awaiting-approval')").get(worldId)) throw fail('Finish or cancel the pending crew request in game first.')
-    const name = String(member.name || '').trim()
-    const role = member.npcRole || 'CREW', model = member.npcModel || 'Default_Astronaut', color = member.suitColor || '#75d69d'
-    if (!identity(crewId) || !name || name.length > 80 || /[\x00-\x1f\x7f]/.test(name) || !roles.includes(role) || !models.includes(model) || !/^#[a-fA-F0-9]{6}$/.test(color)) throw fail('Check the contact name, helper role, model, and suit color.')
+    if (fingerprint !== undefined && fingerprint !== plan({ worldId, crewId }).fingerprint) throw fail('The saved profile, berth, or game connection changed. Refresh the deployment review before requesting an NPC.')
+    const { name, role, model, color } = profile
     const now = clock(), expires = now + 120000, id = `crew-${randomUUID()}`
     const envelope = { version: '1', id, crewId, session: current.packet.sessionId, world: worldId, expires: new Date(expires).toISOString(), name: Buffer.from(name).toString('base64'), role, model, color }
     serializeCrewEnvelope(envelope)
@@ -117,5 +126,5 @@ export function createCrewCommands(db, context, clock = Date.now) {
     db.prepare('INSERT INTO crew_commands VALUES (?,?,?,?,?,?,?,?,?,?,?)').run(id, worldId, envelope.session, envelope.crewId, current.deviceId, JSON.stringify(envelope), 'queued', message, null, now, expires)
     return { id, crewId: envelope.crewId, kind: 'credits', status: 'queued', message }
   }
-  return { status, request, requestCredits, deliver, accept }
+  return { status, plan, request, requestCredits, deliver, accept }
 }

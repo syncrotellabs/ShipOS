@@ -14,7 +14,7 @@ Mission control suggests next steps from fresh telemetry, known destinations, op
 
 1. Open **Mission control → Contacts & crew → New contact**. Set name, job, portrait, wage, qualifications, and NPC parameters.
 2. **Hire contact** adds them to your roster. It does not yet create an NPC or deduct game credits.
-3. On the local ShipOS host, choose **Spawn NPC in game**. The game must report AiEnabled readiness. This requires the updated helper, gaming-PC collector (if separate), and local mod **2026.12.17.4**.
+3. On the local ShipOS host, choose **Review NPC deployment**. Check the saved name, behavior, model, suit color and optional berth, then select **Request NPC · approve in game**. The game must report AiEnabled readiness. This requires the updated helper, gaming-PC collector (if separate), and local mod **2026.12.17.4**. See [deployment architecture and limits](NPC_DEPLOYMENT.md).
 4. Stand on foot in a safe clear area on stationary ground or a stationary deck. Type `/shipos crew approve` within two minutes, or `/shipos crew cancel` to decline. A game callback confirms the actual NPC creation.
 5. Use AiEnabled's interaction menu to issue orders. `CREW` companions also receive an initial follow request; repair/combat/scavenger helpers use their respective roles.
 

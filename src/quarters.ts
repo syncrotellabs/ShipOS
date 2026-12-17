@@ -144,6 +144,25 @@ export function findOwnerBed(state: QuartersState, worldId: string, owner: BedOw
   return state.assignments.find(item => item.worldId === worldId && item.bed.id !== exceptBedId && item.owner?.kind === owner.kind && item.owner.id === owner.id)
 }
 
+/** One immutable batch: resolve current rows and preserve all non-section annotations. */
+export function assignBedsToSection(state: QuartersState, scans: BedScan[], worldId: string, shipId: string, bedIds: string[], sectionId?: string): QuartersState {
+  const ids = new Set(bedIds)
+  if (!ids.size) throw new Error('Select at least one bed.')
+  if (sectionId && !state.sections.some(section => section.worldId === worldId && section.shipId === shipId && section.id === sectionId)) throw new Error('Choose a section on this ship, or Unassigned.')
+  const currentRows = new Map(buildQuartersRows(worldId, scans, state).map(row => [row.bed.id, row]))
+  const updates = new Map<string, BedAssignment>()
+  for (const id of ids) {
+    const row = currentRows.get(id)
+    if (!row || row.shipId !== shipId) throw new Error('A selected bed moved or is no longer available on this ship. Review your selection.')
+    const { sectionId: _previous, ...preserved } = row.assignment || { worldId, shipId, bed: row.bed, label: '' }
+    updates.set(id, { ...preserved, worldId, shipId, bed: row.bed, ...(sectionId ? { sectionId } : {}) })
+  }
+  const assignments = state.assignments.map(item => item.worldId === worldId && updates.has(item.bed.id) ? updates.get(item.bed.id)! : item)
+  for (const [id, item] of updates) if (!state.assignments.some(previous => previous.worldId === worldId && previous.bed.id === id)) assignments.push(item)
+  if (assignments.length > QUARTERS_ASSIGNMENT_LIMIT) throw new Error(`The saved bed limit is ${QUARTERS_ASSIGNMENT_LIMIT}. No beds were moved.`)
+  return { ...state, assignments }
+}
+
 export function saveBedAssignment(state: QuartersState, input: BedAssignment, moveOwner = false): QuartersState {
   const assignment = { ...input, label: cleanLabel(input.label, 120, true) }
   if (assignment.designation !== undefined && !['captain', 'crew', 'passenger', 'medical'].includes(assignment.designation)) throw new Error('Choose Captain, Crew, Passenger, Medical, or Not designated.')

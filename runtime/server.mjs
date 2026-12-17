@@ -267,7 +267,7 @@ export async function createShipOsServer(options = {}) {
     return worldState()
   }
   const status = () => ({
-    version: '0.2.0-beta.11', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    version: '0.2.0-beta.12', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
     telemetry: { connected: Boolean(latest) && Date.now() - Date.parse(latest.stamp) < 15_000, stamp: latest?.stamp ?? null, accepted, rejected, error: lastError, watchFile, stableWorldIdentity: Boolean(latest?.worldId) },
     sharing: { enabled: Boolean(lanServer), address: lanAddress, url: lanAddress ? `http://${lanAddress}:${localPort}/` : null, addresses: addresses() },
     ai: aiSettings(),
@@ -705,7 +705,8 @@ export async function createShipOsServer(options = {}) {
           if (!value) throw fail(503, navigationError || 'Waiting for shared navigation. No local route will be uploaded automatically.')
           return json(res, 200, { ...value, synchronized: navigationSynced(), error: navigationError })
         }
-        if (route === '/api/crew' && req.method === 'GET') return json(res, 200, crew.status())
+        if (route === '/api/crew' && req.method === 'GET') return json(res, 200, { ...crew.status(), canRequest: local && user.role === 'admin' })
+        if (route === '/api/admin/crew/plan' && req.method === 'GET') return json(res, 200, crew.plan({ worldId: url.searchParams.get('worldId'), crewId: url.searchParams.get('crewId') }))
         if (route === '/api/admin/crew/spawn' && req.method === 'POST') return json(res, 202, crew.request(await bodyJson(req)))
         if (route === '/api/admin/cheats/credits' && req.method === 'POST') return json(res, 202, crew.requestCredits(await bodyJson(req)))
         if (route === '/api/state' && req.method === 'PUT') return json(res, 200, updateState(await bodyJson(req)))

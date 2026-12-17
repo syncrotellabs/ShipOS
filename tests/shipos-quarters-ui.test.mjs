@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
 import {
-  addQuartersSection, bedAssignmentSignature, bedKey, buildQuartersRows, buildQuartersShips, findOwnerBed,
+  addQuartersSection, assignBedsToSection, bedAssignmentSignature, bedKey, buildQuartersRows, buildQuartersShips, findOwnerBed,
   quartersPeople, removeQuartersSection, renameQuartersSection, reorderQuartersSection,
   saveBedAssignment,
 } from '../src/quarters.ts'
@@ -12,6 +12,49 @@ const scan = (shipId = 'ship-a', beds = [bed()], complete = true, scannedAt = '2
 const section = (id = 'section-a', shipId = 'ship-a', worldId = 'world-a') => ({ id, worldId, shipId, label: id })
 const empty = () => ({ sections: [], assignments: [] })
 const assignment = (bedId, extra = {}) => ({ worldId: 'world-a', shipId: 'ship-a', bed: bed(bedId), label: 'Cabin 01', ...extra })
+
+test('bulk section assignment is one immutable update, preserving owners and independent designations', () => {
+  const state = { sections: [section()], assignments: [assignment('bed-a', { owner: { kind: 'crew', id: 'ada' }, designation: 'medical' }), assignment('bed-a', { worldId: 'world-b' })] }
+  const before = JSON.stringify(state)
+  const scans = [scan('ship-a', [bed('bed-a'), bed('bed-b')])]
+  const next = assignBedsToSection(state, scans, 'world-a', 'ship-a', ['bed-a', 'bed-b', 'bed-a'], 'section-a')
+  assert.equal(next.assignments.length, 3)
+  assert.equal(next.assignments[0].owner.id, 'ada')
+  assert.equal(next.assignments[0].designation, 'medical')
+  assert.equal(next.assignments[0].label, 'Cabin 01')
+  assert.equal(next.assignments[1], state.assignments[1], 'other worlds untouched')
+  assert.equal(next.assignments[2].label, '')
+  assert.equal(next.assignments[2].sectionId, 'section-a')
+  assert.equal(JSON.stringify(state), before)
+  const cleared = assignBedsToSection(next, scans, 'world-a', 'ship-a', ['bed-a', 'bed-b'])
+  assert.equal(cleared.assignments[0].owner.id, 'ada')
+  assert.ok(cleared.assignments.every(item => !Object.hasOwn(item, 'sectionId')))
+})
+
+test('bulk moves reject stale targets, moved beds and capacity overflow without partially changing records', () => {
+  const state = { sections: [section(), section('section-b', 'ship-b')], assignments: [assignment('bed-a')] }
+  const before = JSON.stringify(state)
+  const scans = [scan('ship-a', [bed('bed-a')]), scan('ship-b', [bed('bed-b')])]
+  assert.throws(() => assignBedsToSection(state, scans, 'world-a', 'ship-a', [], 'section-a'), /Select at least/)
+  for (const target of ['removed-section', 'section-b']) assert.throws(() => assignBedsToSection(state, scans, 'world-a', 'ship-a', ['bed-a'], target), /this ship/)
+  for (const id of ['bed-b', 'disappeared']) assert.throws(() => assignBedsToSection(state, scans, 'world-a', 'ship-a', ['bed-a', id], 'section-a'), /moved or/)
+  assert.equal(JSON.stringify(state), before)
+  assert.equal(assignBedsToSection(state, [], 'world-a', 'ship-a', ['bed-a'], 'section-a').assignments[0].sectionId, 'section-a', 'saved missing beds can be organized')
+  const full = { sections: [], assignments: Array.from({ length: 2048 }, (_, i) => assignment(`bed-${i}`)) }
+  assert.throws(() => assignBedsToSection(full, [scan('ship-a', [bed('new')])], 'world-a', 'ship-a', ['bed-0', 'new']), /No beds were moved/)
+  assert.equal(full.assignments.length, 2048)
+})
+
+test('bulk relocation resolves current ship and discards old section without discarding owner', () => {
+  const state = { sections: [section(), section('section-b', 'ship-b')], assignments: [assignment('bed-a', { sectionId: 'section-a', owner: { kind: 'crew', id: 'ada' } })] }
+  const scans = [scan('ship-b', [bed('bed-a')])]
+  assert.throws(() => assignBedsToSection(state, scans, 'world-a', 'ship-a', ['bed-a'], 'section-a'), /moved/)
+  const next = assignBedsToSection(state, scans, 'world-a', 'ship-b', ['bed-a'], 'section-b')
+  assert.equal(next.assignments.length, 1)
+  assert.equal(next.assignments[0].shipId, 'ship-b')
+  assert.equal(next.assignments[0].sectionId, 'section-b')
+  assert.equal(next.assignments[0].owner.id, 'ada')
+})
 
 test('quarters sections can be added, renamed, reordered, and removed without losing owners', () => {
   let state = addQuartersSection(empty(), section())
