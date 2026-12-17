@@ -15,12 +15,12 @@ using VRageMath;
 namespace ShipOSLocalTelemetry
 {
     [MySessionComponentDescriptor(MyUpdateOrder.AfterSimulation)]
-    public class ShipOSLocalTelemetrySession : MySessionComponentBase
+    public partial class ShipOSLocalTelemetrySession : MySessionComponentBase
     {
         private const string OutputFileName = "ShipOSLocalTelemetry.latest.json";
         private const string ChatRequestFileName = "ShipOSLocalTelemetry.chat-request.txt";
         private const string ChatReplyFileName = "ShipOSLocalTelemetry.chat-reply.txt";
-        private const string ModVersion = "2026.11.13.2";
+        private const string ModVersion = "2026.12.16.1";
         private const string FleetTag = "[ShipOS]";
         private const int MaxFleetGrids = 128;
         private const string WorldIdentityFile = "ShipOS.world-id.txt";
@@ -32,6 +32,7 @@ namespace ShipOSLocalTelemetry
         private const double ContactRangeMeters = 250000.0;
         private const int MaxContacts = 80;
         private const int MaxGpsContacts = 256;
+        private const int MaxRelationshipBlocks = 1024;
         private const double TerrainScanRangeMeters = 1600.0;
         private const double TerrainScanCeilingMeters = 12000.0;
         private static readonly double[] TerrainAheadMeters = { 0.0, 200.0, 450.0, 800.0, 1200.0, 1600.0 };
@@ -53,6 +54,19 @@ namespace ShipOSLocalTelemetry
         private readonly HashSet<IMyEntity> _fleetCandidates = new HashSet<IMyEntity>();
         private readonly List<IMyTextPanel> _shipOsTextPanels = new List<IMyTextPanel>();
         private readonly HashSet<long> _updatedTextPanelIds = new HashSet<long>();
+        private readonly Dictionary<long, GridRelationshipScan> _relationshipCache = new Dictionary<long, GridRelationshipScan>();
+
+        private sealed class GridRelationshipScan
+        {
+            public string Relationship = "unknown";
+            public string Source = "unresolved";
+            public int HostileBlocks;
+            public int OwnedBlocks;
+            public int FriendlyBlocks;
+            public int NeutralBlocks;
+            public int InspectedBlocks;
+            public int OwnerCount;
+        }
 
         public override void BeforeStart()
         {
@@ -63,6 +77,7 @@ namespace ShipOSLocalTelemetry
 
         protected override void UnloadData()
         {
+            CloseCrewApi();
             if (_chatSubscribed && MyAPIGateway.Utilities != null)
                 MyAPIGateway.Utilities.MessageEnteredSender -= OnMessageEntered;
             _chatSubscribed = false;
@@ -75,6 +90,7 @@ namespace ShipOSLocalTelemetry
             {
                 _chatTicks = 0;
                 ReadChatReply();
+                ReadCrewCommand();
             }
             _ticks++;
             if (_ticks < TickInterval) return;
@@ -87,6 +103,7 @@ namespace ShipOSLocalTelemetry
             string request;
             if (!TryExtractShipOsMessage(messageText, out request)) return;
             sendToOthers = false;
+            if (HandleCrewChat(sender, request)) return;
 
             if (string.IsNullOrWhiteSpace(request))
             {
@@ -235,6 +252,7 @@ namespace ShipOSLocalTelemetry
             Vector3D velocity = GetVelocity(subject, controlled);
             double speed = velocity.Length();
             _sequence++;
+            _relationshipCache.Clear();
 
             StringBuilder packet = new StringBuilder(16384);
             packet.Append('{');
@@ -249,6 +267,7 @@ namespace ShipOSLocalTelemetry
             AppendString(packet, "packetId", "shipos-local-" + _sessionId + "-" + _sequence.ToString(CultureInfo.InvariantCulture), true);
             AppendNumber(packet, "sequence", _sequence, true);
             AppendString(packet, "stamp", DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture), true);
+            AppendCrewSupport(packet);
             AppendNumber(packet, "x", position.X, true);
             AppendNumber(packet, "y", position.Y, true);
             AppendNumber(packet, "z", position.Z, true);
@@ -399,8 +418,6 @@ namespace ShipOSLocalTelemetry
             {
                 IMyCubeGrid grid = entity as IMyCubeGrid;
                 if (grid == null || grid.Closed || grid.MarkedForClose) continue;
-                string relationship = GridRelationship(grid);
-                if (relationship != "owned" && relationship != "friendly") continue;
 
                 try
                 {
@@ -742,7 +759,8 @@ namespace ShipOSLocalTelemetry
 
                 IMyCubeGrid grid = entity as IMyCubeGrid;
                 Vector3D velocity = ContactVelocity(entity, grid);
-                string relationship = grid == null ? "" : GridRelationship(grid);
+                GridRelationshipScan relationshipScan = grid == null ? null : ScanGridRelationship(grid);
+                string relationship = relationshipScan == null ? "" : relationshipScan.Relationship;
                 string antennaName = grid == null ? "" : FindRadioSource(grid);
                 string contactSource = grid == null
                     ? ""
@@ -766,6 +784,16 @@ namespace ShipOSLocalTelemetry
                 AppendString(packet, "color", ContactColor(relationship, grid != null && grid.IsStatic), true);
                 AppendString(packet, "notes", "Space Engineers entity " + entity.EntityId.ToString(CultureInfo.InvariantCulture), true);
                 AppendString(packet, "relationship", relationship, true);
+                if (relationshipScan != null)
+                {
+                    AppendString(packet, "relationshipSource", relationshipScan.Source, true);
+                    AppendNumber(packet, "hostileBlockCount", relationshipScan.HostileBlocks, true);
+                    AppendNumber(packet, "ownedBlockCount", relationshipScan.OwnedBlocks, true);
+                    AppendNumber(packet, "friendlyBlockCount", relationshipScan.FriendlyBlocks, true);
+                    AppendNumber(packet, "neutralBlockCount", relationshipScan.NeutralBlocks, true);
+                    AppendNumber(packet, "relationshipBlockCount", relationshipScan.InspectedBlocks, true);
+                    AppendNumber(packet, "ownerCount", relationshipScan.OwnerCount, true);
+                }
                 AppendString(packet, "contactSource", contactSource, true);
                 AppendString(packet, "antennaName", antennaName, true);
                 packet.Append('}');
@@ -886,8 +914,21 @@ namespace ShipOSLocalTelemetry
             return "radar";
         }
 
-        private static string GridRelationship(IMyCubeGrid grid)
+        private string GridRelationship(IMyCubeGrid grid)
         {
+            return ScanGridRelationship(grid).Relationship;
+        }
+
+        private GridRelationshipScan ScanGridRelationship(IMyCubeGrid grid)
+        {
+            GridRelationshipScan missing = new GridRelationshipScan();
+            if (grid == null) return missing;
+
+            GridRelationshipScan cached;
+            if (_relationshipCache.TryGetValue(grid.EntityId, out cached)) return cached;
+
+            GridRelationshipScan scan = new GridRelationshipScan();
+            _relationshipCache[grid.EntityId] = scan;
             long playerId = 0;
             try
             {
@@ -898,20 +939,89 @@ namespace ShipOSLocalTelemetry
                 playerId = 0;
             }
 
-            if (grid == null || playerId == 0) return "unknown";
-            var owners = grid.BigOwners != null && grid.BigOwners.Count > 0 ? grid.BigOwners : grid.SmallOwners;
-            if (owners == null || owners.Count == 0) return "neutral";
-            bool allOwned = true;
-            bool allFriendly = true;
+            if (playerId == 0) return scan;
+
+            // Block ownership is the most faithful IFF signal exposed by the ModAPI. It
+            // covers unfactioned NPCs/players that the faction-only fallback cannot resolve.
+            try
+            {
+                List<IMySlimBlock> blocks = new List<IMySlimBlock>();
+                grid.GetBlocks(blocks, block => block != null && block.FatBlock != null);
+                int step = Math.Max(1, (int)Math.Ceiling(blocks.Count / (double)MaxRelationshipBlocks));
+                for (int index = 0; index < blocks.Count; index += step)
+                {
+                    IMyCubeBlock block = blocks[index] == null ? null : blocks[index].FatBlock;
+                    if (block == null) continue;
+                    MyRelationsBetweenPlayerAndBlock relation;
+                    try
+                    {
+                        relation = block.GetUserRelationToOwner(playerId, MyRelationsBetweenPlayerAndBlock.NoOwnership);
+                    }
+                    catch
+                    {
+                        continue;
+                    }
+                    if (relation == MyRelationsBetweenPlayerAndBlock.NoOwnership) continue;
+                    scan.InspectedBlocks++;
+                    if (relation == MyRelationsBetweenPlayerAndBlock.Enemies) scan.HostileBlocks++;
+                    else if (relation == MyRelationsBetweenPlayerAndBlock.Owner) scan.OwnedBlocks++;
+                    else if (relation == MyRelationsBetweenPlayerAndBlock.FactionShare || relation == MyRelationsBetweenPlayerAndBlock.Friends) scan.FriendlyBlocks++;
+                    else scan.NeutralBlocks++;
+                }
+            }
+            catch
+            {
+                // Grids can split or close during enumeration; owner fallback below still applies.
+            }
+
+            if (scan.InspectedBlocks > 0)
+            {
+                scan.Source = "block-ownership";
+                // A grid containing a block the game itself marks Enemies is a real threat,
+                // even when another block or major owner is friendly after capture/hacking.
+                if (scan.HostileBlocks > 0) scan.Relationship = "hostile";
+                else if (scan.OwnedBlocks > 0) scan.Relationship = "owned";
+                else if (scan.FriendlyBlocks > 0) scan.Relationship = "friendly";
+                else scan.Relationship = "neutral";
+                return scan;
+            }
+
+            HashSet<long> owners = new HashSet<long>();
+            if (grid.BigOwners != null)
+                foreach (long ownerId in grid.BigOwners) if (ownerId != 0) owners.Add(ownerId);
+            if (grid.SmallOwners != null)
+                foreach (long ownerId in grid.SmallOwners) if (ownerId != 0) owners.Add(ownerId);
+            scan.OwnerCount = owners.Count;
+            if (owners.Count == 0)
+            {
+                scan.Relationship = "neutral";
+                scan.Source = "unowned-grid";
+                return scan;
+            }
+
+            bool hasOwned = false;
+            bool hasFriendly = false;
+            bool hasNeutral = false;
             foreach (long ownerId in owners)
             {
-                if (ownerId == playerId) continue;
-                allOwned = false;
+                if (ownerId == playerId)
+                {
+                    hasOwned = true;
+                    continue;
+                }
                 string relation = FactionRelationship(ownerId, playerId);
-                if (relation == "hostile") return "hostile";
-                if (relation != "friendly") allFriendly = false;
+                if (relation == "hostile")
+                {
+                    scan.Relationship = "hostile";
+                    scan.Source = "owner-faction";
+                    return scan;
+                }
+                if (relation == "friendly") hasFriendly = true;
+                else hasNeutral = true;
             }
-            return allOwned ? "owned" : allFriendly ? "friendly" : "neutral";
+            scan.Relationship = hasOwned ? "owned" : hasFriendly && !hasNeutral ? "friendly" : "neutral";
+            scan.Source = "owner-faction";
+            return scan;
         }
 
         private static string FactionRelationship(long ownerId, long playerId)

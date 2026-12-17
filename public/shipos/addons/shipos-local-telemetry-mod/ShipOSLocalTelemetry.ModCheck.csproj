@@ -18,7 +18,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="ShipOSLocalTelemetry\Data\Scripts\ShipOSLocalTelemetry\ShipOSLocalTelemetrySession.cs" />
+    <Compile Include="ShipOSLocalTelemetry\Data\Scripts\ShipOSLocalTelemetry\*.cs" />
     <Reference Include="Sandbox.Common"><HintPath>$(SpaceEngineersBin64)\Sandbox.Common.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="Sandbox.Game"><HintPath>$(SpaceEngineersBin64)\Sandbox.Game.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="SpaceEngineers.Game"><HintPath>$(SpaceEngineersBin64)\SpaceEngineers.Game.dll</HintPath><Private>false</Private></Reference>
