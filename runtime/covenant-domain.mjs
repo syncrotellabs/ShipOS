@@ -1,6 +1,74 @@
 // Generated from src/covenant.ts by pnpm schema. Do not edit.
-export const COVENANT_LIMITS = { stops: 32, people: 2000, contracts: 2000, history: 200, cargoKg: 1_000_000_000, money: 1_000_000_000 };
+export const COVENANT_LIMITS = { stops: 32, people: 2000, contracts: 2000, history: 200, cargoKg: 1_000_000_000, money: 1_000_000_000, durationMinutes: 525600 };
 export function createCovenantState() { return { version: 1, vessel: null, stops: [], people: [], contracts: [], boardCycle: 0 }; }
+function cruisePlanIssues(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+        return ['Cruise duration must be a valid planning object.'];
+    const plan = value;
+    const issues = [];
+    if (Object.keys(plan).some(key => !['mode', 'unit', 'minMinutes', 'maxMinutes'].includes(key)))
+        issues.push('Cruise duration contains an unsupported field.');
+    if (!['open', 'target', 'range'].includes(plan.mode))
+        issues.push('Choose an open-ended, target, or flexible-range cruise duration.');
+    if (!['hours', 'days'].includes(plan.unit))
+        issues.push('Choose hours or days for the cruise duration.');
+    const duration = (minutes, label) => {
+        if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 1 || minutes > COVENANT_LIMITS.durationMinutes)
+            issues.push(`${label} must be between 1 minute and 365 days.`);
+    };
+    if (plan.mode === 'open') {
+        if (plan.minMinutes !== undefined || plan.maxMinutes !== undefined)
+            issues.push('An open-ended cruise cannot have duration bounds.');
+    }
+    else if (plan.mode === 'target') {
+        duration(plan.minMinutes, 'Target cruise duration');
+        if (plan.maxMinutes !== undefined)
+            issues.push('A target cruise has one duration, not a maximum bound.');
+    }
+    else if (plan.mode === 'range') {
+        duration(plan.minMinutes, 'Minimum cruise duration');
+        duration(plan.maxMinutes, 'Maximum cruise duration');
+        if (typeof plan.minMinutes === 'number' && typeof plan.maxMinutes === 'number' && plan.maxMinutes < plan.minMinutes)
+            issues.push('Maximum cruise duration cannot be less than the minimum.');
+    }
+    return issues;
+}
+function sameCruisePlan(first, second) {
+    if (Object.is(first, second))
+        return true;
+    if (!first || !second || typeof first !== 'object' || typeof second !== 'object')
+        return false;
+    const firstKeys = Object.keys(first), secondKeys = Object.keys(second);
+    return firstKeys.length === secondKeys.length && firstKeys.every(key => Object.prototype.hasOwnProperty.call(second, key) && Object.is(first[key], second[key]));
+}
+/** Timing may change during a voyage without touching the route, bookings, or reserved beds. */
+export function setCruisePlan(state, plan, expectedPlan) {
+    if (!sameCruisePlan(state.cruisePlan, expectedPlan))
+        throw new Error('The cruise duration changed while you were editing. Reload the latest duration and try again.');
+    const issues = cruisePlanIssues(plan);
+    if (issues.length)
+        throw new Error(issues[0]);
+    const next = { ...state, cruisePlan: { ...plan } };
+    const stateIssues = validateCovenantState(next);
+    if (stateIssues.length)
+        throw new Error(stateIssues[0]);
+    return sameCruisePlan(state.cruisePlan, plan) ? state : next;
+}
+/** A stop's duration is independent of its position in the locked booked itinerary. */
+export function setStopDuration(state, stopId, minutes, expectedMinutes) {
+    const stop = state.stops.find(item => item.id === stopId);
+    if (!stop)
+        throw new Error('This itinerary stop no longer exists. Reload the itinerary and try again.');
+    if (!Object.is(stop.dwellMinutes, expectedMinutes))
+        throw new Error('This stop’s duration changed while you were editing. Reload the latest duration and try again.');
+    if (typeof minutes !== 'number' || !Number.isFinite(minutes) || minutes < 0 || minutes > COVENANT_LIMITS.durationMinutes)
+        throw new Error('Stop duration must be between 0 minutes and 365 days.');
+    const next = { ...state, stops: state.stops.map(item => item.id === stopId ? { ...item, dwellMinutes: minutes } : item) };
+    const issues = validateCovenantState(next);
+    if (issues.length)
+        throw new Error(issues[0]);
+    return Object.is(stop.dwellMinutes, minutes) ? state : next;
+}
 export const COVENANT_TEMPLATES = [
     { id: 'commuter', family: 'passenger', title: 'A seat on your next flight', description: 'A local traveler needs a berth on the next scheduled departure.', reason: 'A straightforward fare on a route you already intend to fly.', passengers: 1, medicalBeds: 0, cargoKg: 15, basePay: 1200 },
     { id: 'family', family: 'passenger', title: 'Family passage', description: 'Three relatives are relocating together and need individual passenger berths.', reason: 'Fill several berths without adding a stop.', passengers: 3, medicalBeds: 0, cargoKg: 100, basePay: 3600 },
@@ -239,6 +307,8 @@ export function validateCovenantState(state) {
         issues.push(`${label} must have unique IDs.`); };
     if (!state || state.version !== 1 || !Array.isArray(state.stops) || !Array.isArray(state.people) || !Array.isArray(state.contracts))
         return ['Invalid Covenant state structure.'];
+    if (state.cruisePlan !== undefined)
+        issues.push(...cruisePlanIssues(state.cruisePlan));
     number(state.boardCycle, 0, Number.MAX_SAFE_INTEGER - 1, 'Board cycle', true);
     if (state.stops.length > COVENANT_LIMITS.stops || state.people.length > COVENANT_LIMITS.people || state.contracts.length > COVENANT_LIMITS.contracts)
         issues.push('Covenant record limit exceeded.');
@@ -264,7 +334,7 @@ export function validateCovenantState(state) {
             text(stop.contactId, 200, 'Map contact ID');
         for (const coordinate of [stop.x, stop.y, stop.z])
             number(coordinate, -1e12, 1e12, 'Stop coordinate');
-        number(stop.dwellMinutes, 0, 10080, 'Stop dwell time');
+        number(stop.dwellMinutes, 0, COVENANT_LIMITS.durationMinutes, 'Stop dwell time');
     }
     const peopleIds = new Set(state.people.map(person => person.id)), stopIds = new Set(state.stops.map(stop => stop.id)), contractIds = new Set(state.contracts.map(contract => contract.id));
     const crewIds = state.people.flatMap(person => person.crewId ? [person.crewId] : []), passengerIds = state.people.flatMap(person => person.passengerId ? [person.passengerId] : []);

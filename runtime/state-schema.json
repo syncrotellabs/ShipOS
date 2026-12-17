@@ -1048,6 +1048,45 @@
       "boardCycle": {
         "type": "number",
         "optional": false
+      },
+      "cruisePlan": {
+        "type": "object",
+        "fields": {
+          "mode": {
+            "any": [
+              {
+                "literal": "open"
+              },
+              {
+                "literal": "target"
+              },
+              {
+                "literal": "range"
+              }
+            ],
+            "optional": false
+          },
+          "unit": {
+            "any": [
+              {
+                "literal": "hours"
+              },
+              {
+                "literal": "days"
+              }
+            ],
+            "optional": false
+          },
+          "minMinutes": {
+            "type": "number",
+            "optional": true
+          },
+          "maxMinutes": {
+            "type": "number",
+            "optional": true
+          }
+        },
+        "optional": true
       }
     }
   },

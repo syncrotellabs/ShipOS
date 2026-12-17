@@ -1,0 +1,21 @@
+/* Voyage planning only: keep the telemetry flight deck unchanged. */
+#root .shipOsFullPage .covenant .covenantCruisePlan { background: #fff0b4; position: relative; }
+#root .shipOsFullPage .covenant .covenantTimingHeading { display: grid; gap: 9px; }
+#root .shipOsFullPage .covenant .covenantTimingFields { display: grid; grid-template-columns: minmax(130px, .6fr) repeat(2, minmax(0, 1fr)); gap: 15px; align-items: end; }
+#root .shipOsFullPage .covenant .covenantTimingMode { grid-column: 1 / -1; }
+#root .shipOsFullPage .covenant .covenantTimingFields .covenantTimingUnit { max-width: 220px; }
+#root .shipOsFullPage .covenant .covenantTimingHint { color: #3f5143; font-size: 15px !important; line-height: 1.45; }
+#root .shipOsFullPage .covenant .covenantTimingUnsaved { color: #644a1a; font-size: 15px !important; font-weight: 600; }
+#root .shipOsFullPage .covenant .covenantStopDuration { display: grid; gap: 10px; padding: 13px; border: 2px solid #768970; border-radius: 7px; background: #fff8e4; min-width: 0; }
+#root .shipOsFullPage .covenant .covenantStopDurationFields { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; min-width: 0; }
+#root .shipOsFullPage .covenant .covenantStopDurationFields label { display: grid; gap: 6px; flex: 1 1 180px; font-size: 15px !important; min-width: 0; }
+#root .shipOsFullPage .covenant .covenantStopDurationFields label:first-child { flex-basis: 230px; }
+#root .shipOsFullPage .covenant .covenantStopDurationFields :is(input, select) { width: 100%; min-width: 0; padding: 8px 10px; font-size: 17px !important; }
+#root .shipOsFullPage .covenant .covenantStopDurationFields button { padding: 9px 11px; font-size: 15px !important; }
+#root .shipOsFullPage .covenant :is(.covenantCruisePlan, .covenantStopDuration) .covenantNotice { display: grid; gap: 10px; justify-items: start; }
+@media (max-width: 760px) {
+  #root .shipOsFullPage .covenant .covenantTimingFields { grid-template-columns: minmax(0, 1fr); }
+  #root .shipOsFullPage .covenant .covenantTimingFields .covenantTimingUnit { max-width: none; }
+  #root .shipOsFullPage .covenant .covenantStopDuration { padding: 10px; }
+  #root .shipOsFullPage .covenant .covenantStopDurationFields label { flex-basis: 100%; }
+}

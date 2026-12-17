@@ -4,6 +4,8 @@ Covenant is the captain's private charter-operations desk inside Mission Control
 
 ## First voyage
 
+You can start with **Dispatch → Plan cruise duration** before registering a vessel or choosing stops. Keep the cruise open-ended, set a rough target (for example, 7 days), or choose a flexible range (such as 4–10 days). Nothing here imposes an arrival deadline.
+
 1. Open **Mission Control → Covenant dispatch → Vessel**. Register the ship using its detected grid ID, captain, home port, declared cargo capacity and offered services. Turn on availability when ready to take work.
 2. In **Quarters**, designate real detected beds as Passenger or Medical. Captain/Crew beds and existing owners are protected. A Medical designation does not provide treatment in the game.
 3. In **Itinerary**, add departure, intermediate stops and destination from map contacts, current telemetry position, or exact manual coordinates. Arrange them in travel order. Planet positions are chart references, not verified landing or docking sites.
@@ -19,7 +21,16 @@ Existing crew and passenger records are linked by their immutable IDs, never mer
 
 Generated profiles are explicitly marked as such. Portraits, qualifications, biographies and hiring rates are administrative information; they do not create a character or grant AI piloting/healing abilities. AiEnabled deployment still requires the separate local helper review and in-game approval. Covenant sends no spawn, movement, cargo or money commands.
 
-Contacts and completed/cancelled contracts are retained. Open offers can be replaced by an explicit board refresh. Bookings lock itinerary changes until they have been completed or cancelled. Static quarters owners are not overwritten by future voyage reservations; the manifest shows those reservations separately.
+Contacts and completed/cancelled contracts are retained. Open offers can be replaced by an explicit board refresh. Bookings lock stop locations and order until they have been completed or cancelled; cruise and stopover durations remain editable. Static quarters owners are not overwritten by future voyage reservations; the manifest shows those reservations separately.
+
+## Flexible cruise timing
+
+- Cruise plans are independent of stops and vessel registration. Choose **Open-ended**, **Rough target**, or **Flexible range**, in hours or days; fractions such as 1.5 days are supported. Use **Save cruise plan** to apply the change.
+- Each stop has an explicit **Save stopover** control and hours/days units, with minutes available for precise old values. Zero means no planned stay. New stops start at two hours; existing stop times are preserved. Individual durations support up to 365 days.
+- The timing outlook separates cruise intent from the route estimate. Its total includes constant-speed flight between stops plus **every** listed stopover, including departure and final port. Without two stops and a positive cruise speed, the flight estimate remains unknown.
+- Spare time is available for exploring, detours, or longer stays. Exceeding a target/range is advisory only; it does not reject bookings, penalize the captain, or move the ship.
+- Timing edits do not cancel offers, change reserved beds, or publish navigation. The in-game LCD keeps the existing current-leg ETA. These plans are not game-clock countdowns or scheduled automatic actions.
+- Changes from another view are detected before saving a timing draft. Reload the saved plan or stopover to resolve a conflict; your draft is not silently substituted for newer records.
 
 ## Data and permissions
 

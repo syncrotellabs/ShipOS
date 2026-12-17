@@ -1,3 +1,10 @@
+# ShipOS 0.2.0-beta.16 flexible cruise timing
+
+- Plan an open-ended cruise, rough target, or flexible duration range before choosing stops or registering a ship. Use hours or days, including fractional values.
+- Stopovers now support hours and days up to one year, with explicit saves and precise minutes for existing records. Timing remains editable during active bookings without altering reservations or navigation.
+- The cruise outlook separates intended duration from estimated flight plus all listed stopovers, including departure/final-port stays. Extra time and overruns are advisory, never deadlines.
+- Existing records remain compatible. Private plans are not added to the public flight display. No telemetry-mod update is required.
+
 # ShipOS 0.2.0-beta.15 Covenant charter dispatch
 
 - Private Mission Control now includes Covenant Space Flight Control: vessel registration, offered services, multi-stop itinerary, route-matched simulated requests, per-leg capacity and a voyage manifest.
