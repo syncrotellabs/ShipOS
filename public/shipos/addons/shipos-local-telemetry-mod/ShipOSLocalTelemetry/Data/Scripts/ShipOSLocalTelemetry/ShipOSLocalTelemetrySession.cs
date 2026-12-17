@@ -713,7 +713,7 @@ namespace ShipOSLocalTelemetry
             return Vector3D.Zero;
         }
 
-        private static void AppendContacts(StringBuilder packet, IMyEntity subject, Vector3D origin)
+        private void AppendContacts(StringBuilder packet, IMyEntity subject, Vector3D origin)
         {
             packet.Append('[');
             int emitted = AppendGpsContacts(packet, origin);

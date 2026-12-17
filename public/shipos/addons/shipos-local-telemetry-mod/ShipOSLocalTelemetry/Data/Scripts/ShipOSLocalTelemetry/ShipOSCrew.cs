@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Text;
+using VRage;
 using VRage.Game;
 using VRage.Game.ModAPI;
 using VRageMath;
