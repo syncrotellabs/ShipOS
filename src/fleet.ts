@@ -4,7 +4,7 @@ export const FLEET_TAG = '[ShipOS]'
 
 export function playerTrailPacket(packet: TelemetryPacket): TelemetryPacket {
   // Full fleet history stays in bounded SQLite, not 240 duplicate browser-cache snapshots.
-  const { fleet: _fleet, ...player } = packet
+  const { fleet: _fleet, nonFunctionalBlocks: _blockNames, ...player } = packet
   return player
 }
 

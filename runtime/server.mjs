@@ -47,6 +47,16 @@ export function validateState(state) {
   return state
 }
 
+function validateBlockDamage(reading) {
+  if (reading.nonFunctionalBlocks === undefined) return // Older mods report counts only.
+  if (!Array.isArray(reading.nonFunctionalBlocks) || reading.nonFunctionalBlocks.length > 64 || !Number.isSafeInteger(reading.nonFunctionalBlockCount) || reading.nonFunctionalBlockCount < reading.nonFunctionalBlocks.length) throw fail(400, 'Invalid non-functional block report.')
+  const seen = new Set()
+  for (const block of reading.nonFunctionalBlocks) {
+    if (!isObject(block) || Object.keys(block).some(key => !['id', 'name'].includes(key)) || typeof block.id !== 'string' || !/^se-block--?\d{1,19}$/.test(block.id) || seen.has(block.id) || typeof block.name !== 'string' || !block.name.trim() || block.name.length > 160 || /[\x00-\x1f\x7f-\x9f]/.test(block.name)) throw fail(400, 'Invalid non-functional block identity or name.')
+    seen.add(block.id)
+  }
+}
+
 export function validatePacket(packet) {
   if (!isObject(packet)) throw fail(400, 'Telemetry must be an object.')
   if (!validStateField('shipos-last-telemetry-packet', packet)) throw fail(400, 'Invalid telemetry field structure.')
@@ -56,6 +66,7 @@ export function validatePacket(packet) {
   if (typeof packet.stamp !== 'string' || !Number.isFinite(Date.parse(packet.stamp))) throw fail(400, 'Telemetry needs a valid game timestamp.')
   if (Date.parse(packet.stamp) > Date.now() + 60_000) throw fail(400, 'Telemetry timestamp is in the future.')
   if (packet.contacts !== undefined && (!Array.isArray(packet.contacts) || packet.contacts.length > 500)) throw fail(400, 'Invalid telemetry contacts.')
+  validateBlockDamage(packet)
   if (packet.fleet !== undefined) {
     if (packet.source !== 'local-mod' || packet.fleetTag !== '[ShipOS]' || !Array.isArray(packet.fleet) || packet.fleet.length > 128) throw fail(400, 'Invalid tagged fleet.')
     const ids = new Set()
@@ -64,6 +75,7 @@ export function validatePacket(packet) {
       if (grid.tag !== '[ShipOS]' || typeof grid.name !== 'string' || !grid.name.toLowerCase().includes('[shipos]') || !['owned', 'friendly'].includes(grid.relationship)) throw fail(400, 'Fleet grids must be tagged and friendly.')
       if (!['ship', 'station'].includes(grid.kind) || !['x', 'y', 'z'].every(axis => typeof grid[axis] === 'number' && Number.isFinite(grid[axis]) && Math.abs(grid[axis]) <= 1e12)) throw fail(400, 'Invalid fleet grid coordinates or kind.')
       ids.add(grid.id)
+      validateBlockDamage(grid)
     }
   }
   if (packet.worldId !== undefined && !/^[a-zA-Z0-9_-]{8,80}$/.test(packet.worldId)) throw fail(400, 'Invalid world identity.')
@@ -267,7 +279,7 @@ export async function createShipOsServer(options = {}) {
     return worldState()
   }
   const status = () => ({
-    version: '0.2.0-beta.12', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    version: '0.2.0-beta.13', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
     telemetry: { connected: Boolean(latest) && Date.now() - Date.parse(latest.stamp) < 15_000, stamp: latest?.stamp ?? null, accepted, rejected, error: lastError, watchFile, stableWorldIdentity: Boolean(latest?.worldId) },
     sharing: { enabled: Boolean(lanServer), address: lanAddress, url: lanAddress ? `http://${lanAddress}:${localPort}/` : null, addresses: addresses() },
     ai: aiSettings(),

@@ -1,4 +1,12 @@
-# ShipOS 0.2.0-beta.12 bulk quarters and NPC deployment review
+# ShipOS 0.2.0-beta.13 named block damage alarms
+
+Date: 2026-12-17. App/helper update; named damage reports require mod **2026.12.17.5**.
+
+- Master-alarm damage messages now include the affected blocks' in-game names. A scrollable list beside the alarm shows every reported name and block ID, including duplicate names. Names update with telemetry even while the warning is latched; acknowledgement behavior is unchanged. Stale readings are labeled.
+- Mod **2026.12.17.5** sends up to 64 non-functional terminal-block names per reported grid, with the full count retained. The existing IsFunctional trigger and per-grid scan scope are unchanged: unfinished/broken terminal blocks can count, switched-off or unpowered healthy blocks do not. This does not add armor damage detection or expand scanning to mechanical subgrids.
+- Older mods still show counts with an update hint. Close Space Engineers, update the local mod, then reload the world to receive names. No new collector protocol or game command is required. Automated C# checks use API doubles; the Windows world remains the live acceptance check.
+
+## Previous: 0.2.0-beta.12 bulk quarters and NPC deployment review
 
 Date: 2026-12-17. App/helper update; telemetry mod **2026.12.17.4** is unchanged.
 

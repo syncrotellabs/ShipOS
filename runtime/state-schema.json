@@ -2073,6 +2073,23 @@
                 "type": "number",
                 "optional": true
               },
+              "nonFunctionalBlocks": {
+                "type": "array",
+                "item": {
+                  "type": "object",
+                  "fields": {
+                    "id": {
+                      "type": "string",
+                      "optional": false
+                    },
+                    "name": {
+                      "type": "string",
+                      "optional": false
+                    }
+                  }
+                },
+                "optional": true
+              },
               "notWorkingBlockCount": {
                 "type": "number",
                 "optional": true
@@ -2893,6 +2910,23 @@
                           "type": "number",
                           "optional": true
                         },
+                        "nonFunctionalBlocks": {
+                          "type": "array",
+                          "item": {
+                            "type": "object",
+                            "fields": {
+                              "id": {
+                                "type": "string",
+                                "optional": false
+                              },
+                              "name": {
+                                "type": "string",
+                                "optional": false
+                              }
+                            }
+                          },
+                          "optional": true
+                        },
                         "notWorkingBlockCount": {
                           "type": "number",
                           "optional": true
@@ -3493,6 +3527,23 @@
                 },
                 "nonFunctionalBlockCount": {
                   "type": "number",
+                  "optional": true
+                },
+                "nonFunctionalBlocks": {
+                  "type": "array",
+                  "item": {
+                    "type": "object",
+                    "fields": {
+                      "id": {
+                        "type": "string",
+                        "optional": false
+                      },
+                      "name": {
+                        "type": "string",
+                        "optional": false
+                      }
+                    }
+                  },
                   "optional": true
                 },
                 "notWorkingBlockCount": {
@@ -4313,6 +4364,23 @@
                           },
                           "nonFunctionalBlockCount": {
                             "type": "number",
+                            "optional": true
+                          },
+                          "nonFunctionalBlocks": {
+                            "type": "array",
+                            "item": {
+                              "type": "object",
+                              "fields": {
+                                "id": {
+                                  "type": "string",
+                                  "optional": false
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "optional": false
+                                }
+                              }
+                            },
                             "optional": true
                           },
                           "notWorkingBlockCount": {

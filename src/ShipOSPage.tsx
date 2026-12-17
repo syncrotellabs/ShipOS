@@ -10,6 +10,7 @@ import { cheatCredit, travelDistance, travelEstimate, type TravelPoint } from '.
 import { CheatSettings } from './CheatSettings'
 import { CommandReference } from './CommandReference'
 import { friendlyFleet, focusedTelemetry, fleetLabel, playerTrailPacket } from './fleet'
+import { blockDamageReport, type NonFunctionalBlock } from './damage'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type Dispatch, type FormEvent, type SetStateAction, type ReactNode } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
@@ -397,6 +398,7 @@ type TelemetryReading = {
   terminalBlockCount?: number
   functionalBlockCount?: number
   nonFunctionalBlockCount?: number
+  nonFunctionalBlocks?: NonFunctionalBlock[]
   notWorkingBlockCount?: number
   batteryCount?: number
   gasTankCount?: number
@@ -2493,7 +2495,7 @@ function buildTelemetryAlerts(packet: TelemetryPacket | null, history: Telemetry
   if (cargoPercent !== null && cargoPercent >= 92) alerts.push({ level: 'Caution', label: 'Cargo capacity', detail: `${cargoPercent.toFixed(1)}% full` })
   if (Number.isFinite(packet.speed) && Number(packet.speed) > 95) alerts.push({ level: 'Watch', label: 'Velocity envelope', detail: `${Number(packet.speed).toFixed(1)} m/s` })
   if (Number.isFinite(packet.nonFunctionalBlockCount) && Number(packet.nonFunctionalBlockCount) > 0) {
-    alerts.push({ level: 'Critical', label: 'Block damage', detail: `${Number(packet.nonFunctionalBlockCount).toLocaleString()} non-functional blocks` })
+    alerts.push({ level: 'Critical', label: 'Block damage', detail: blockDamageReport(packet).detail })
   }
   if (Number.isFinite(packet.notWorkingBlockCount) && Number(packet.notWorkingBlockCount) > 0) {
     alerts.push({ level: 'Caution', label: 'Offline systems', detail: `${Number(packet.notWorkingBlockCount).toLocaleString()} blocks not working` })
@@ -6345,6 +6347,7 @@ export function ShipOSPage({
   const cruiseSpeed = sharedNavigation.plan?.cruiseSpeed || Math.max(1, Number(navigationPlan.cruiseSpeed) || 100)
   const routeEta = formatDurationFromSeconds(routeDistance / cruiseSpeed)
   const telemetryAlerts = useMemo(() => buildTelemetryAlerts(lastTelemetryPacket, telemetryHistory), [lastTelemetryPacket, telemetryHistory])
+  const blockDamage = useMemo(() => blockDamageReport(lastTelemetryPacket), [lastTelemetryPacket])
   const missionOpportunities = buildMissionOpportunities({ stamp: lastTelemetryPacket?.stamp, position: currentPosition, contacts: allContacts, jobs: jobRecords, crew: normalizedCrewMembers, alerts: telemetryAlerts, supplies: storesRecords })
   const alarmFlightDirector = useMemo(
     () => flightDirectorReading(lastTelemetryPacket, currentPosition, calibratedStarSystemBodies),
@@ -10179,9 +10182,15 @@ export function ShipOSPage({
             </button>
             <output aria-live="polite">
               <span>{masterAlarm.level === 'critical' ? 'Warning' : masterAlarm.level === 'caution' ? 'Caution' : 'Watch'}</span>
-              <strong>{masterAlarm.reason}</strong>
+              <strong>{masterAlarm.level === 'critical' && masterAlarmCriticalReason ? masterAlarmCriticalReason : masterAlarm.reason}</strong>
               <small>AGL {formatAltitude(alarmFlightDirector.surfaceAltitude)} / nearest asteroid {formatAltitude(nearestAsteroidRange)}</small>
             </output>
+            {blockDamage.count > 0 && <div className="shipOsBlockDamage" aria-label="Non-functional block details">
+              <strong>Block damage · {lastTelemetryPacket?.grid || lastTelemetryPacket?.ship || 'Current ship'}</strong>
+              <span>{blockDamage.count.toLocaleString()} non-functional {blockDamage.count === 1 ? 'block' : 'blocks'}{telemetryPacketAge(lastTelemetryPacket?.stamp) === null || Number(telemetryPacketAge(lastTelemetryPacket?.stamp)) > 30000 ? ' · Last known reading (telemetry stale)' : ''}</span>
+              {blockDamage.blocks.length > 0 && <ul>{blockDamage.blocks.map(block => <li key={block.id}>{block.name} <small>({block.id})</small></li>)}</ul>}
+              {blockDamage.missing > 0 && <p>{blockDamage.missing.toLocaleString()} block {blockDamage.missing === 1 ? 'name was' : 'names were'} not included in this packet.{!blockDamage.blocks.length ? ' Update the Windows telemetry mod and reload the world to report names.' : ' Up to 64 names are reported per grid.'}</p>}
+            </div>}
           </section>
 </>)
   const displayControls = (<>      <details className="shipOsPanel shipOsUtilityDrawer shipOsDisplayPanel" aria-label="Visibility and typography settings">

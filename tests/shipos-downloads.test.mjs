@@ -63,7 +63,9 @@ test('downloads contain the current full mod, collector dependency, guides and r
         assert.ok(files.get(prefix + 'ShipOSBeds.cs').includes('LargeBlockBed'))
         assert.ok(files.get('install-shipos-local-telemetry-mod.cmd').includes('ShipOSBeds.cs'))
         assert.ok(files.has('docs/QUARTERS.md'))
-        assert.equal(files.size, 13)
+        assert.ok(files.get(prefix + 'ShipOSDamage.cs').includes('nonFunctionalBlocks'))
+        assert.ok(files.get('install-shipos-local-telemetry-mod.cmd').includes('ShipOSDamage.cs'))
+        assert.equal(files.size, 14)
       }
     }
     assert.equal(manifest.artifacts[0].sha256, manifest.artifacts[2].sha256)

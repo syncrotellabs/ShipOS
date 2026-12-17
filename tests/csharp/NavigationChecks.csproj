@@ -3,6 +3,8 @@
   <ItemGroup>
     <Compile Include="NavigationChecks.cs" />
     <Compile Include="BedScanChecks.cs" />
+    <Compile Include="DamageChecks.cs" />
+    <Compile Include="../../public/shipos/addons/shipos-local-telemetry-mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSDamage.cs" />
     <Compile Include="../../public/shipos/addons/shipos-local-telemetry-mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSNavigation.cs" />
     <Compile Include="../../public/shipos/addons/shipos-local-telemetry-mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSBeds.cs" />
   </ItemGroup>

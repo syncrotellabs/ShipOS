@@ -20,7 +20,7 @@ namespace ShipOSLocalTelemetry
         private const string OutputFileName = "ShipOSLocalTelemetry.latest.json";
         private const string ChatRequestFileName = "ShipOSLocalTelemetry.chat-request.txt";
         private const string ChatReplyFileName = "ShipOSLocalTelemetry.chat-reply.txt";
-        private const string ModVersion = "2026.12.17.4";
+        private const string ModVersion = "2026.12.17.5";
         private const string FleetTag = "[ShipOS]";
         private const int MaxFleetGrids = 128;
         private const string WorldIdentityFile = "ShipOS.world-id.txt";
@@ -526,11 +526,12 @@ namespace ShipOSLocalTelemetry
             List<IMySlimBlock> blocks = new List<IMySlimBlock>();
             grid.GetBlocks(blocks, block => block != null && block.FatBlock is IMyTerminalBlock);
             double stored = 0, capacity = 0, cargo = 0, cargoCapacity = 0;
-            int batteries = 0, cargoContainers = 0, damaged = 0, offline = 0;
+            int batteries = 0, cargoContainers = 0, offline = 0;
+            List<IMyTerminalBlock> terminals = new List<IMyTerminalBlock>();
             foreach (IMySlimBlock slim in blocks)
             {
                 IMyTerminalBlock block = (IMyTerminalBlock)slim.FatBlock;
-                if (!block.IsFunctional) damaged++;
+                terminals.Add(block);
                 if (!block.IsWorking) offline++;
                 IMyBatteryBlock battery = block as IMyBatteryBlock;
                 if (battery != null) { batteries++; stored += battery.CurrentStoredPower; capacity += battery.MaxStoredPower; }
@@ -545,7 +546,7 @@ namespace ShipOSLocalTelemetry
                 }
             }
             AppendNumber(packet, "terminalBlockCount", blocks.Count, true);
-            AppendNumber(packet, "nonFunctionalBlockCount", damaged, true);
+            AppendBlockDamage(packet, terminals);
             AppendNumber(packet, "notWorkingBlockCount", offline, true);
             AppendNumber(packet, "batteryCount", batteries, true);
             if (capacity > 0) AppendNumber(packet, "batteryPercent", 100.0 * stored / capacity, true);

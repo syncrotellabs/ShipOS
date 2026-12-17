@@ -986,6 +986,12 @@
   overflow-wrap: anywhere;
 }
 
+.shipOsBlockDamage { grid-column: 1 / -1; display: grid; gap: 6px; padding: 10px; border: 1px solid #ac6155; border-radius: 5px; color: #ffe0d8; overflow-wrap: anywhere; }
+.shipOsBlockDamage > span, .shipOsBlockDamage small { color: #c3b5af; }
+.shipOsBlockDamage ul { margin: 0; padding-left: 22px; max-height: 160px; overflow-y: auto; }
+.shipOsBlockDamage li { padding: 3px 0; }
+.shipOsBlockDamage p { margin: 0; }
+
 @keyframes shipOsMasterWarningPulse {
   50% {
     background: #8d0808;

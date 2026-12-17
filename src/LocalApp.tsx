@@ -18,7 +18,7 @@ type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: 
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
 type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
 type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
-const fallbackVersion = '0.2.0-beta.12'
+const fallbackVersion = '0.2.0-beta.13'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
 & .\\public\\shipos\\addons\\shipos-local-telemetry-mod\\install-shipos-local-telemetry-mod.cmd`
@@ -237,7 +237,7 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS displays</h3>
       <p>Name an LCD with <code>[SHIPOS]</code> and put <code>navigation</code> or <code>location</code> on the first line of Custom Data. An active flight path shows the destination, current-to-target coordinates, remaining distance and cruise ETA. Clear the route to return to XYZ coordinates. Use <code>coordinates</code> to keep a panel on XYZ only.</p>
-      <p className="betaMuted">Update the Windows collector and mod 2026.12.17.4, then save and reload the world. Navigation is display-only and needs the connected collector (or same-PC ShipOS host), not AI. ETA assumes constant planned cruise speed and excludes acceleration, braking and obstacles. A lost connection is marked LAST KNOWN / LINK STALE.</p>
+      <p className="betaMuted">Update the Windows collector and mod 2026.12.17.5, then save and reload the world. Navigation is display-only and needs the connected collector (or same-PC ShipOS host), not AI. ETA assumes constant planned cruise speed and excludes acceleration, braking and obstacles. A lost connection is marked LAST KNOWN / LINK STALE.</p>
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS comms</h3>
       <p>Opt in to a local chat bridge between the bundled Space Engineers mod and your configured Ollama model. In game, type <code>/shipos status</code>, <code>/shipos &lt;message&gt;</code>, or <code>@ShipOS &lt;message&gt;</code>. Replies appear as ShipOS chat messages.</p>

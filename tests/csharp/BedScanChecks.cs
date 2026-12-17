@@ -160,11 +160,12 @@ namespace VRage.Game.ModAPI
 }
 namespace Sandbox.ModAPI
 {
+    public interface IMyTerminalBlock : IMyCubeBlock { }
     public interface IMyShipController { IMyCubeGrid CubeGrid { get; } }
     public static class MyAPIGateway { public static IMyGridGroups GridGroups; }
 }
 class FakeController : IMyShipController { public IMyCubeGrid CubeGrid { get; set; } }
-class FakeBlock : IMyCubeBlock
+class FakeBlock : IMyTerminalBlock
 {
     public long EntityId { get; set; } public bool Closed { get; set; } public bool MarkedForClose { get; set; }
     public bool IsFunctional { get; set; } public string CustomName { get; set; }

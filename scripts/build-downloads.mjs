@@ -60,6 +60,7 @@ export async function buildDownloads(outputDir = path.join(root, 'public/shipos/
     [`${scripts}/ShipOSCommands.cs`, await readFile(commandHelpFile)],
     [`${scripts}/ShipOSNavigation.cs`, await read(`${modRoot}/${scripts}/ShipOSNavigation.cs`)],
     [`${scripts}/ShipOSBeds.cs`, await read(`${modRoot}/${scripts}/ShipOSBeds.cs`)],
+    [`${scripts}/ShipOSDamage.cs`, await read(`${modRoot}/${scripts}/ShipOSDamage.cs`)],
     ['install-shipos-local-telemetry-mod.cmd', await read(`${modRoot}/install-shipos-local-telemetry-mod.cmd`)],
     ['README.md', (await read(`${modRoot}/README.md`)).toString().replace('../../../../docs/MISSION_CONTROL.md', 'docs/MISSION_CONTROL.md')],
     ['docs/MISSION_CONTROL.md', await read('docs/MISSION_CONTROL.md')],
