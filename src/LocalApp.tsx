@@ -18,7 +18,7 @@ type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: 
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
 type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
 type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
-const fallbackVersion = '0.2.0-beta.7'
+const fallbackVersion = '0.2.0-beta.9'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
 & .\\public\\shipos\\addons\\shipos-local-telemetry-mod\\install-shipos-local-telemetry-mod.cmd`
@@ -236,11 +236,12 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
       {bridgeDevices.map(device => <div className="betaDevice" key={device.id}><span>{device.label}</span><b>{device.id === status?.gameBridge.deviceId && status.gameBridge.connected ? 'Connected' : device.lastSeenAt ? `Last seen ${new Date(device.lastSeenAt).toLocaleString()}` : 'Never connected'}</b><button onClick={() => void act(async () => { await localApi('/api/admin/bridge-devices', { id: device.id, revoke: true }); if (newBridge?.id === device.id) setNewBridge(null) })}>Revoke</button></div>)}
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS displays</h3>
-      <p>Rename an LCD text panel so its name contains <code>[SHIPOS]</code>. Put <code>location</code> on the first line of that panel's Custom Data to show its grid's current XYZ position, rounded to two decimal places and refreshed every two seconds.</p>
-      <p className="betaMuted">LCD commands run locally in mod 2026.12.17.1. This version also improves hostile-grid IFF by using Space Engineers' block relationship results before faction fallback. It does not require Ollama, in-game chat, the gaming-PC bridge, or a programmable block. Close Space Engineers, reinstall the bundled mod, and reload the world after updating.</p>
+      <p>Name an LCD with <code>[SHIPOS]</code> and put <code>navigation</code> or <code>location</code> on the first line of Custom Data. An active flight path shows the destination, current-to-target coordinates, remaining distance and cruise ETA. Clear the route to return to XYZ coordinates. Use <code>coordinates</code> to keep a panel on XYZ only.</p>
+      <p className="betaMuted">Update the Windows collector and mod 2026.12.17.3, then save and reload the world. Navigation is display-only and needs the connected collector (or same-PC ShipOS host), not AI. ETA assumes constant planned cruise speed and excludes acceleration, braking and obstacles. A lost connection is marked LAST KNOWN / LINK STALE.</p>
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS comms</h3>
       <p>Opt in to a local chat bridge between the bundled Space Engineers mod and your configured Ollama model. In game, type <code>/shipos status</code>, <code>/shipos &lt;message&gt;</code>, or <code>@ShipOS &lt;message&gt;</code>. Replies appear as ShipOS chat messages.</p>
+      <p>Try <code>/shipos Where are we heading and what is our ETA?</code> to ask the AI on this host directly. <code>/shipos nav</code> shows the route without AI; <code>/shipos help</code> lists commands. Your browser can be closed while the helper and Ollama stay running.</p>
       <p><strong>This channel can read the current telemetry context and write text into local game chat only.</strong> It cannot steer, trigger blocks, move inventory, edit the save, or receive commands through the hosted relay.</p>
       <label>Proactive telemetry updates<select value={proactiveMinutes} onChange={event => setProactiveMinutes(Number(event.target.value))}><option value={0}>Off — reply only</option><option value={10}>At most every 10 minutes</option><option value={20}>At most every 20 minutes</option><option value={30}>At most every 30 minutes</option></select></label>
       <div className="betaActions"><button disabled={busy || !status?.ai.enabled || !status?.gameChat.available} onClick={() => void act(async () => {
@@ -252,7 +253,7 @@ function LocalSettings({ session, status, refresh }: { session: LocalSession; st
     </section>
     <section className="betaSettingsSection"><h3>Optional Echoboard telemetry relay</h3>
       <p>Send live Space Engineers telemetry to <code>shipos.echoboardhq.com</code> over outbound HTTPS so a WordPress-authenticated browser on another computer can view it. No inbound port or home-network forwarding is required.</p>
-      <p><strong>This includes ship position, status, contacts, and saved GPS coordinates.</strong> Story records and Ollama prompts are not included. The relay cannot send commands to the game.</p>
+      <p><strong>This includes ship position, status, contacts, saved GPS coordinates, and two-way flight-path display updates.</strong> Authorized consoles share one destination and cruise speed per game world. Story records and Ollama prompts are not included. No steering, blocks, inventory, crew or credits can be controlled through the relay. Offline route changes are not queued; reconnect and try again.</p>
       <label>One-time relay key from the hosted administrator page<input type="password" autoComplete="off" value={relayToken} onChange={event => setRelayToken(event.target.value)} placeholder="shipos_relay_…" maxLength={80} /></label>
       <div className="betaActions"><button disabled={busy || status?.relay.enabled || !relayToken.trim()} onClick={() => void act(async () => {
         await localApi('/api/admin/relay', { enabled: true, token: relayToken.trim() }); setRelayToken(''); setMessage('Secure telemetry relay enabled. The next game packet will be uploaded.')

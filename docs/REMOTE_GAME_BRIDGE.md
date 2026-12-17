@@ -7,6 +7,8 @@ This first bridge pass supports a split setup on one trusted private network:
 
 Telemetry and addressed in-game chat travel from the gaming computer to ShipOS. Bounded ShipOS/Ollama replies travel back to the mod and appear under the `ShipOS` chat name. The bridge has no story, settings, block, inventory, steering, save-editing, or hosted-relay authority.
 
+Beta.9 also returns world/session-bound navigation display data to the mod: destination, XYZ and planned cruise speed. `[SHIPOS]` panels using `navigation` or `location` show the path and ETA. This does not steer the ship. Update both collector and mod; see [shared navigation](NAVIGATION.md). The standalone collector ZIP now also requires `runtime/navigation.mjs`; keep its runtime folder intact.
+
 ## 1. Prepare ShipOS
 
 On the ShipOS computer, open Configuration:

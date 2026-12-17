@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process'
 import process from 'node:process'
 
 for (const args of [
+  ['scripts/generate-command-help.mjs'],
   ['scripts/generate-state-schema.mjs'],
   ['scripts/build-downloads.mjs'],
   ['node_modules/typescript/bin/tsc', '-b'],

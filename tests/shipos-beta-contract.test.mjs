@@ -31,7 +31,7 @@ test('main pages, first-visit beta notice, configuration drawer, and fragment pa
   assert.match(app, /Enable LAN & create connection command/)
   assert.match(app, /The QR connects a browser or tablet only/)
   assert.match(app, /In-game ShipOS displays/)
-  assert.match(app, /Put <code>location<\/code> on the first line/)
+  assert.match(app, /<code>navigation<\/code> or <code>location<\/code> on the first line/)
   assert.match(app, /className="betaTerminalToggle"/)
   assert.match(app, /event\.code !== 'Backquote'/)
   assert.match(app, /<AiTerminal open=\{terminalOpen\}/)
@@ -152,7 +152,7 @@ test('the local world mod provides an addressed, local-only ShipOS chat bridge',
 test('the local world mod drives tagged LCD panels from Custom Data commands', async () => {
   const mod = await read('../public/shipos/addons/shipos-local-telemetry-mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSLocalTelemetrySession.cs')
   const readme = await read('../public/shipos/addons/shipos-local-telemetry-mod/README.md')
-  assert.match(mod, /ModVersion = "2026\.12\.17\.1"/)
+  assert.match(mod, /ModVersion = "2026\.12\.17\.3"/)
   assert.match(mod, /GetBlocksOfType<IMyTextPanel>/)
   assert.match(mod, /panel\.CustomName\.IndexOf\(FleetTag, StringComparison\.OrdinalIgnoreCase\)/)
   assert.match(mod, /FirstCommandLine\(panel\.CustomData\)/)

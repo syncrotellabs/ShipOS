@@ -1,4 +1,5 @@
 import http from 'node:http'
+import { createNavigationStore } from '../runtime/navigation.mjs'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
@@ -96,6 +97,7 @@ export async function createHostedShipOsServer(options = {}) {
   `)
   if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'wpSessionHash')) db.exec("ALTER TABLE sessions ADD COLUMN wpSessionHash TEXT NOT NULL DEFAULT ''")
   if (!db.prepare('PRAGMA table_info(sessions)').all().some(column => column.name === 'wpCredentialHash')) db.exec("ALTER TABLE sessions ADD COLUMN wpCredentialHash TEXT NOT NULL DEFAULT ''")
+  const navigation = createNavigationStore(db, 'hosted')
   const worldState = () => { const row = db.prepare("SELECT * FROM worlds WHERE id='hosted-world'").get(); return { worldId: row.id, name: row.name, state: JSON.parse(row.state), revision: row.revision, updatedAt: row.updatedAt } }
   const updateState = body => {
     if (body.worldId !== 'hosted-world') throw fail(409, 'Reload the hosted ShipOS world before editing.')
@@ -208,6 +210,15 @@ export async function createHostedShipOsServer(options = {}) {
         if (!relay) throw fail(401, 'A valid ShipOS telemetry relay key is required.')
         return json(res, 202, await receiveTelemetry(req, relay))
       }
+      if (route === '/api/relay/navigation' && req.method === 'POST') {
+        const relay = authenticateRelay(req)
+        if (!relay) throw fail(401, 'A valid ShipOS relay key is required.')
+        if (req.headers['x-shipos-relay'] !== 'navigation-v1') throw fail(403, 'Missing navigation relay protection.')
+        const body = await bodyJson(req, 4096)
+        const observed = db.prepare('SELECT worldId FROM relayPackets WHERE relayId=? ORDER BY id DESC LIMIT 1').get(relay.id)
+        if (!observed || body.worldId !== observed.worldId) throw fail(403, 'Navigation is limited to the world currently broadcast by this relay.')
+        return json(res, 200, Object.hasOwn(body, 'plan') ? navigation.write(body) : navigation.read(body.worldId))
+      }
       const user = await authenticate(req)
       if (route.startsWith('/api/')) {
         if (!user) throw fail(401, 'A WordPress session is required.')
@@ -219,10 +230,16 @@ export async function createHostedShipOsServer(options = {}) {
         if (route === '/api/session' && req.method === 'GET') return json(res, 200, { role: user.role, displayName: user.displayName, worldId: 'hosted-world', beta: '0.2' })
         if (route === '/api/state' && req.method === 'GET') return json(res, 200, worldState())
         if (route === '/api/state' && req.method === 'PUT') return json(res, 200, updateState(await bodyJson(req)))
+        if (route === '/api/navigation' && ['GET', 'PUT'].includes(req.method)) {
+          const body = req.method === 'PUT' ? await bodyJson(req, 4096) : { worldId: url.searchParams.get('worldId') }
+          if (body.worldId !== latestTelemetryRow()?.worldId) throw fail(409, 'The broadcast world changed. Wait for its telemetry before plotting.')
+          const value = req.method === 'PUT' ? navigation.write(body) : navigation.read(body.worldId)
+          return json(res, 200, { ...value, canEdit: user.role === 'admin' })
+        }
         if (route === '/api/status' && req.method === 'GET') {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
-          return json(res, 200, { version: '0.2.0-beta.7', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          return json(res, 200, { version: '0.2.0-beta.9', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()

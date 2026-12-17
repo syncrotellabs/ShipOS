@@ -64,6 +64,19 @@ a { color: #97e7cb; }
 .betaConfiguration > summary small { color: #8da6b1; font-size: 11px; margin-left: 18px; }
 .betaConfiguration > details { margin: 14px 0; padding: 14px; border: 1px solid #2e424c; border-radius: 6px; }
 .betaConfiguration summary { cursor: pointer; }
+.betaCommandReference { color: #c5d9dc; font-size: 16px; line-height: 1.6; }
+.betaCommandReference > summary { color: #c8efe2; font-weight: 700; }
+.betaCommandReference > summary small { margin-left: 12px; color: #91b5bc; font-size: 13px; font-weight: 400; }
+.betaCommandReference section { margin-top: 24px; }
+.betaCommandReference h3 { margin-bottom: 6px; color: #9be4cc; font-size: 20px; }
+.betaCommandReference dl { margin: 12px 0; }
+.betaCommandReference dl > div { padding: 14px 0; border-top: 1px solid #2e424c; }
+.betaCommandReference dt { font-weight: 700; overflow-wrap: anywhere; }
+.betaCommandReference dd { margin: 8px 0 0; }
+.betaCommandReference p { margin: 8px 0; }
+.betaCommandReference dd small { display: block; color: #9bb6bd; font-size: 14px; }
+.betaCommandReference code, .betaCommandReference kbd { color: #d6f9eb; font: 15px/1.7 ui-monospace, monospace; }
+.betaCommandAliases { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; color: #91b5bc; font-weight: 400; }
 .betaSettings { display: grid; gap: 16px; margin-bottom: 18px; }
 .betaSettingsSection { padding: 20px; background: #111f27; border: 1px solid #2d464e; border-radius: 6px; }
 .betaSettings h3 { margin: 0 0 12px; color: #d9f1e9; font: 700 18px var(--shipos-tech-font); }
@@ -160,3 +173,6 @@ a { color: #97e7cb; }
   .betaAiTerminal > form { grid-template-columns: auto minmax(0,1fr); padding: 10px 12px; }
   .betaAiTerminal > form button { grid-column: 2; }
 }
+.betaNavigationBar { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: .8rem 1rem; border: 1px solid #34524d; border-radius: .5rem; background: #101d1c; }
+.betaNavigationBar > div { display: grid; gap: .25rem; flex: 1; min-width: 240px; }
+.betaNavigationBar > small { flex-basis: 100%; color: #a9bfb8; }

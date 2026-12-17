@@ -1,6 +1,6 @@
 # Hosted ShipOS deployment
 
-The hosted build is separate from the Windows/local Space Engineers companion. It displays the server's shared ShipOS records and can receive an explicitly enabled, upload-only telemetry feed from the gaming PC over HTTPS.
+The hosted build is separate from the Windows/local Space Engineers companion. It displays the server's shared ShipOS records, receives opt-in telemetry over HTTPS, and synchronizes the active display-only navigation plan with authorized hosts for the same game world.
 
 ## Access model
 
@@ -9,7 +9,7 @@ The hosted build is separate from the Windows/local Space Engineers companion. I
 - A user whose WordPress role includes the exact `administrator` role slug receives read/write access.
 - The Node service enforces the role on every mutation. Disabled controls are not the security boundary.
 - ShipOS never receives or stores a WordPress password. WordPress issues a signed, single-use, 60-second assertion; ShipOS stores only its own hashed session token and the WordPress user ID, display name, and role.
-- A WordPress administrator can create and revoke telemetry relay keys. A key is displayed once, stored as a SHA-256 hash on the server, and authorizes only `POST /api/relay/telemetry`. It cannot read records, edit stories, or control the game.
+- A WordPress administrator can create and revoke relay keys. A key is displayed once, stored as a SHA-256 hash on the server, and authorizes `POST /api/relay/telemetry` plus `POST /api/relay/navigation` for the key's last broadcast world. Navigation accepts only a destination snapshot, cruise speed and expected revision; it cannot read mission records, edit stories, send AI chat or control the game. See [navigation](NAVIGATION.md).
 - Authenticated members can view relayed telemetry. Only administrators can issue/revoke keys or edit hosted Storytelling records.
 
 ## Build and install

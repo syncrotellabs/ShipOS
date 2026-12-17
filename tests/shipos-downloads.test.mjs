@@ -46,14 +46,19 @@ test('downloads contain the current full mod, collector dependency, guides and r
       if (item.file.includes('collector')) {
         assert.ok(files.get('runtime/game-bridge.mjs').includes("from './crew-commands.mjs'"))
         assert.ok(files.get('runtime/crew-commands.mjs').includes('serializeCrewEnvelope'))
-        assert.equal(files.size, 5)
+        assert.ok(files.get('runtime/navigation.mjs').includes('serializeNavigation'))
+        assert.equal(files.size, 7)
       } else {
         const prefix = 'ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/'
         assert.ok(files.get(prefix + 'ShipOSLocalTelemetrySession.cs').includes(`ModVersion = "${manifest.modVersion}"`))
         assert.ok(files.get(prefix + 'ShipOSCrew.cs').includes('RequestChangeBalance'))
+        assert.ok(files.get(prefix + 'ShipOSCommands.cs').includes('/shipos help'))
         assert.ok(files.get('install-shipos-local-telemetry-mod.cmd').includes('ShipOSCrew.cs'))
+        assert.ok(files.get('install-shipos-local-telemetry-mod.cmd').includes('ShipOSCommands.cs'))
         assert.ok(files.has('docs/MISSION_CONTROL.md'))
-        assert.equal(files.size, 7)
+        assert.ok(files.get(prefix + 'ShipOSNavigation.cs').includes('Display only - not autopilot.'))
+        assert.ok(files.get('install-shipos-local-telemetry-mod.cmd').includes('ShipOSNavigation.cs'))
+        assert.equal(files.size, 10)
       }
     }
     assert.equal(manifest.artifacts[0].sha256, manifest.artifacts[2].sha256)

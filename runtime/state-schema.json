@@ -1685,6 +1685,10 @@
                 "type": "string",
                 "optional": true
               },
+              "navigationProtocol": {
+                "type": "number",
+                "optional": true
+              },
               "version": {
                 "type": "number",
                 "optional": true
@@ -2426,6 +2430,10 @@
                           "type": "string",
                           "optional": true
                         },
+                        "navigationProtocol": {
+                          "type": "number",
+                          "optional": true
+                        },
                         "version": {
                           "type": "number",
                           "optional": true
@@ -3022,6 +3030,10 @@
                 },
                 "modVersion": {
                   "type": "string",
+                  "optional": true
+                },
+                "navigationProtocol": {
+                  "type": "number",
                   "optional": true
                 },
                 "version": {
@@ -3763,6 +3775,10 @@
                           },
                           "modVersion": {
                             "type": "string",
+                            "optional": true
+                          },
+                          "navigationProtocol": {
+                            "type": "number",
                             "optional": true
                           },
                           "version": {

@@ -42,7 +42,7 @@ function HostedAccess({ session }: { session: LocalSession }) {
     </section>
     {administrator && <section className="betaSettingsSection">
       <h3>Gaming PC telemetry relay</h3>
-      <p>Create a one-purpose key, then paste it into Configuration on the gaming PC. The helper makes outbound HTTPS uploads to this site; no home-network port is exposed.</p>
+      <p>Create a relay key, then paste it into Configuration on the ShipOS host. It uploads telemetry and synchronizes display-only flight paths for that host's broadcast world over outbound HTTPS. No home-network port is exposed.</p>
       <label>Gaming PC label<input value={label} onChange={event => setLabel(event.target.value)} maxLength={80} placeholder="Gaming PC" /></label>
       <button disabled={busy || !label.trim()} onClick={() => void act(async () => {
         const created = await localApi<RelayDevice & { token: string }>('/api/admin/relay-devices', { label: label.trim() })
@@ -50,8 +50,8 @@ function HostedAccess({ session }: { session: LocalSession }) {
         setMessage('Relay key created. Copy it now; the website stores only its hash and cannot show it again.')
       })}>Create relay key</button>
       {newToken && <div className="betaQr"><p><strong>Copy this key now.</strong> It is shown only once.</p><label>Telemetry relay key<input readOnly value={newToken} onFocus={event => event.currentTarget.select()} /></label><button disabled={busy} onClick={() => void navigator.clipboard.writeText(newToken).then(() => setMessage('Relay key copied. Paste it into the local ShipOS Configuration drawer.')).catch(() => setMessage('Automatic copy was blocked. Select the key above and copy it manually.'))}>Copy relay key</button></div>}
-      {devices.map(device => <div className="betaDevice" key={device.id}><span>{device.label}<small>{device.lastSeenAt ? `Last upload ${new Date(device.lastSeenAt).toLocaleString()}` : 'Never connected'}</small></span><b>Telemetry upload only</b><button disabled={busy} onClick={() => void act(async () => { await localApi('/api/admin/relay-devices', { id: device.id, revoke: true }); setNewToken('') })}>Revoke</button></div>)}
-      <p className="betaMuted">Relay packets may contain position, ship status, nearby contacts, and saved GPS coordinates. Keys cannot read data or control the game.</p>
+      {devices.map(device => <div className="betaDevice" key={device.id}><span>{device.label}<small>{device.lastSeenAt ? `Last upload ${new Date(device.lastSeenAt).toLocaleString()}` : 'Never connected'}</small></span><b>Telemetry + navigation display</b><button disabled={busy} onClick={() => void act(async () => { await localApi('/api/admin/relay-devices', { id: device.id, revoke: true }); setNewToken('') })}>Revoke</button></div>)}
+      <p className="betaMuted">Only administrators can change a route here; viewers can watch it. Keys can read/write the broadcast world's destination and cruise speed, but cannot read story records, steer ships, send AI chat or approve game actions.</p>
     </section>}
     {message && <p role="status" className="betaNotice">{message}</p>}
   </div>

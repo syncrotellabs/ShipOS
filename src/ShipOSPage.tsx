@@ -1,10 +1,12 @@
 import { usePersistentState, localApi } from './localState'
+import { useSharedNavigation } from './navigation'
 import { RecordEditor } from './RecordEditor'
 import { MissionWorkspace } from './MissionWorkspace'
 import { buildMissionOpportunities, isHiredCrew } from './missions'
 import { MapPlanner, type MapPick } from './MapPlanner'
 import { cheatCredit, travelDistance, travelEstimate, type TravelPoint } from './travel'
 import { CheatSettings } from './CheatSettings'
+import { CommandReference } from './CommandReference'
 import { friendlyFleet, focusedTelemetry, fleetLabel, playerTrailPacket } from './fleet'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type Dispatch, type FormEvent, type SetStateAction, type ReactNode } from 'react'
 import * as THREE from 'three'
@@ -338,6 +340,7 @@ type TelemetryReading = {
   protocol?: string
   source?: string
   modVersion?: string
+  navigationProtocol?: number
   version?: number
   packetId?: string
   sequence?: number
@@ -5575,6 +5578,14 @@ function ShipSystemMap({
     }
     if (projectedContact && projectedContact.id !== currentShipContact.id) {
       const projectedPosition = displayContactPosition(projectedContact, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+      // Mark the shared coordinate even without a matching local sensor contact.
+      const routeEnd = new THREE.Mesh(new THREE.OctahedronGeometry(1.2), new THREE.MeshBasicMaterial({ color: '#f6b94d', wireframe: true, depthTest: false }))
+      routeEnd.position.copy(projectedPosition)
+      markerGroup.add(disableMapPicking(routeEnd))
+      const destinationLabel = createBodyLabel(`DEST ${projectedContact.name}`, '#f6b94d', true)
+      setMapLabelScale(destinationLabel, 8.6, 2.1, 0.3, 1.1)
+      destinationLabel.position.copy(projectedPosition).add(new THREE.Vector3(0, 3, 0))
+      markerGroup.add(disableMapPicking(destinationLabel))
       const routeGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.16, 0), projectedPosition.clone().setY(projectedPosition.y + 0.16)])
       const routeMaterial = new THREE.LineDashedMaterial({ color: '#f6b94d', dashSize: 3.8, gapSize: 1.8, transparent: true, opacity: 0.86 })
       const route = new THREE.Line(routeGeometry, routeMaterial)
@@ -6012,7 +6023,11 @@ export function ShipOSPage({
   const [encounterMemory, setEncounterMemory] = usePersistentState<EncounterMemoryContact[]>('shipos-contact-memory', [])
   const [encounterMemoryVisible, setEncounterMemoryVisible] = usePersistentState<boolean>('shipos-contact-memory-visible', true)
   const [telemetryHistory, setTelemetryHistory] = usePersistentState<TelemetrySample[]>('shipos-telemetry-history', [])
-  const [navigationPlan, setNavigationPlan] = usePersistentState<NavigationPlanDraft>('shipos-navigation-plan', createDefaultNavigationPlan())
+  const [navigationDraft, setNavigationPlan] = usePersistentState<NavigationPlanDraft>('shipos-navigation-plan', createDefaultNavigationPlan())
+  const sharedNavigation = useSharedNavigation(lastTelemetryPacket?.worldId)
+  const [cruiseSpeedDraft, setCruiseSpeedDraft] = useState('100')
+  useEffect(() => { setCruiseSpeedDraft(String(sharedNavigation.plan?.cruiseSpeed || 100)) }, [sharedNavigation.plan?.cruiseSpeed, lastTelemetryPacket?.worldId])
+  const navigationPlan = { ...navigationDraft, cruiseSpeed: cruiseSpeedDraft, destinationId: sharedNavigation.plan?.destination.id || '' }
   const [planetaryChartOverrides, setPlanetaryChartOverrides] = usePersistentState<PlanetaryChartOverrides>('shipos-planetary-chart-overrides', {})
   const [bridgeConfig, setBridgeConfig] = usePersistentState<BridgeConfig>('shipos-bridge-config', createDefaultBridgeConfig())
   const [blueprintSnapshots, setBlueprintSnapshots] = usePersistentState<BlueprintSnapshot[]>('shipos-blueprint-snapshots', [])
@@ -6316,11 +6331,14 @@ export function ShipOSPage({
   const recurringMonthlyBurn = bankEntries.filter((entry) => entry.recurring && entry.kind === 'expense').reduce((total, entry) => total + entry.amount, 0)
   const operatingBalance = bankEntries.reduce((total, entry) => total + (entry.kind === 'income' ? entry.amount : -entry.amount), 0)
   const plannedDestination = useMemo(
-    () => allContacts.find((contact) => contact.id === navigationPlan.destinationId) ?? selectedContact ?? currentShipContact,
-    [allContacts, currentShipContact, navigationPlan.destinationId, selectedContact],
+    () => sharedNavigation.plan ? {
+      className: 'Shared navigation target', status: 'Plotted coordinate', color: '#f3ce7d', notes: 'Shared flight path destination snapshot.',
+      ...sharedNavigation.plan.destination,
+    } as ShipContact : selectedContact ?? currentShipContact,
+    [currentShipContact, sharedNavigation.plan, selectedContact],
   )
   const routeDistance = useMemo(() => distanceMeters(currentPosition, plannedDestination), [currentPosition, plannedDestination])
-  const cruiseSpeed = Math.max(1, Number(navigationPlan.cruiseSpeed) || 95)
+  const cruiseSpeed = sharedNavigation.plan?.cruiseSpeed || Math.max(1, Number(navigationPlan.cruiseSpeed) || 100)
   const routeEta = formatDurationFromSeconds(routeDistance / cruiseSpeed)
   const telemetryAlerts = useMemo(() => buildTelemetryAlerts(lastTelemetryPacket, telemetryHistory), [lastTelemetryPacket, telemetryHistory])
   const missionOpportunities = buildMissionOpportunities({ stamp: lastTelemetryPacket?.stamp, position: currentPosition, contacts: allContacts, jobs: jobRecords, crew: normalizedCrewMembers, alerts: telemetryAlerts, supplies: storesRecords })
@@ -6797,8 +6815,9 @@ export function ShipOSPage({
     }
   }, [telemetryAutoPoll, bridgeConfig.endpoint, bridgePollSeconds])
 
-  const setNavigationDestination = (contact: ShipContact) => {
-    setNavigationPlan((current) => ({ ...current, destinationId: contact.id }))
+  const setNavigationDestination = async (contact: ShipContact) => {
+    const { id, name, kind, x, y, z } = contact
+    if (!await sharedNavigation.publish({ destination: { id, name, kind, x, y, z }, cruiseSpeed: Number(cruiseSpeedDraft) })) return
     setSelectedContactId(contact.id)
     setMapFocusContactId(contact.id)
     setMapFocusRequest((current) => current + 1)
@@ -6807,12 +6826,10 @@ export function ShipOSPage({
   }
 
   const selectNavigationDestinationById = (contactId: string) => {
-    setNavigationPlan((current) => ({ ...current, destinationId: contactId }))
+    if (!contactId) { void sharedNavigation.publish(null); return }
     const contact = allContacts.find((item) => item.id === contactId)
     if (!contact) return
-    setSelectedContactId(contact.id)
-    setMapFocusContactId(contact.id)
-    setMapFocusRequest((current) => current + 1)
+    void setNavigationDestination(contact)
   }
 
   const focusLocationRecord = (location: LocationRecord) => {
@@ -8281,10 +8298,13 @@ export function ShipOSPage({
               <div><dt>Last Speed</dt><dd>{formatMetersPerSecond(lastTelemetryPacket?.speed)}</dd></div>
             </dl>
             <label><span>Destination</span><select value={navigationPlan.destinationId} onChange={(event) => selectNavigationDestinationById(event.target.value)}>
+              <option value="">No active flight path</option>
+              {sharedNavigation.plan && !allContacts.some(contact => contact.id === plannedDestination.id) && <option value={plannedDestination.id}>{plannedDestination.name} | Shared target</option>}
               {allContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name} | {contact.className}</option>)}
             </select></label>
             <div className="shipOsCoordInputs">
-              <label><span>Cruise m/s</span><input value={navigationPlan.cruiseSpeed} onChange={(event) => setNavigationPlan((current) => ({ ...current, cruiseSpeed: event.target.value }))} inputMode="decimal" /></label>
+              <label><span>Draft cruise m/s · active: {cruiseSpeed}</span><input value={navigationPlan.cruiseSpeed} onChange={(event) => setCruiseSpeedDraft(event.target.value)} inputMode="decimal" /></label>
+              <button disabled={readOnly || !sharedNavigation.ready || !sharedNavigation.plan} onClick={() => sharedNavigation.plan && void sharedNavigation.publish({ ...sharedNavigation.plan, cruiseSpeed: Number(cruiseSpeedDraft) })}>Apply cruise speed</button>
               <label><span>Fuel reserve %</span><input value={navigationPlan.fuelReserve} onChange={(event) => setNavigationPlan((current) => ({ ...current, fuelReserve: event.target.value }))} inputMode="decimal" /></label>
             </div>
             <label><span>Route Notes</span><textarea value={navigationPlan.notes} onChange={(event) => setNavigationPlan((current) => ({ ...current, notes: event.target.value }))} /></label>
@@ -8730,10 +8750,13 @@ export function ShipOSPage({
               <div><dt>Last Speed</dt><dd>{formatMetersPerSecond(lastTelemetryPacket?.speed)}</dd></div>
             </dl>
             <label><span>Destination</span><select value={navigationPlan.destinationId} onChange={(event) => selectNavigationDestinationById(event.target.value)}>
+              <option value="">No active flight path</option>
+              {sharedNavigation.plan && !allContacts.some(contact => contact.id === plannedDestination.id) && <option value={plannedDestination.id}>{plannedDestination.name} | Shared target</option>}
               {allContacts.map((contact) => <option key={contact.id} value={contact.id}>{contact.name} | {contact.className}</option>)}
             </select></label>
             <div className="shipOsCoordInputs">
-              <label><span>Cruise m/s</span><input value={navigationPlan.cruiseSpeed} onChange={(event) => setNavigationPlan((current) => ({ ...current, cruiseSpeed: event.target.value }))} inputMode="decimal" /></label>
+              <label><span>Draft cruise m/s · active: {cruiseSpeed}</span><input value={navigationPlan.cruiseSpeed} onChange={(event) => setCruiseSpeedDraft(event.target.value)} inputMode="decimal" /></label>
+              <button disabled={readOnly || !sharedNavigation.ready || !sharedNavigation.plan} onClick={() => sharedNavigation.plan && void sharedNavigation.publish({ ...sharedNavigation.plan, cruiseSpeed: Number(cruiseSpeedDraft) })}>Apply cruise speed</button>
               <label><span>Fuel reserve %</span><input value={navigationPlan.fuelReserve} onChange={(event) => setNavigationPlan((current) => ({ ...current, fuelReserve: event.target.value }))} inputMode="decimal" /></label>
             </div>
             <label><span>Route Notes</span><textarea value={navigationPlan.notes} onChange={(event) => setNavigationPlan((current) => ({ ...current, notes: event.target.value }))} /></label>
@@ -10217,6 +10240,15 @@ export function ShipOSPage({
         </dl>
       </section> : <section className="betaFocusBar" aria-label="Telemetry focus">{telemetryFocusControls}</section>}
       {focusNotice && <p role="status" className="betaNotice">{focusNotice}</p>}
+      <section className="betaNavigationBar" aria-label="Shared flight path">
+        <div><strong>{sharedNavigation.plan ? `Destination: ${plannedDestination.name}` : 'No active flight path'}</strong>
+          {sharedNavigation.plan && <span>{formatKm(routeDistance)} · Cruise ETA {routeEta} at {cruiseSpeed} m/s</span>}
+          <small role="status">{sharedNavigation.status}</small>
+        </div>
+        <button disabled={readOnly || !sharedNavigation.ready || !sharedNavigation.plan} onClick={() => void sharedNavigation.publish(null)}>Clear flight path</button>
+        <small>Planning and LCD display only. ETA assumes constant cruise speed; no acceleration, braking or obstacle avoidance.
+          {lastTelemetryPacket && lastTelemetryPacket.navigationProtocol !== 1 && ' Update the Windows collector and bundled mod for navigation LCD support.'}</small>
+      </section>
       {lastTelemetryPacket && !lastTelemetryPacket.fleet && <p className="betaMuted">Fleet telemetry needs the updated local mod. Save and reload your world after installing it.</p>}
       {Number(lastTelemetryPacket?.fleetEligibleCount) > fleet.length && <p className="betaNotice">Showing the nearest {fleet.length} of {lastTelemetryPacket?.fleetEligibleCount} eligible grids (beta limit: 128).</p>}
       {focusedGrid && <dl className="betaFleetReadings" aria-label="Selected grid systems">
@@ -10344,7 +10376,8 @@ export function ShipOSPage({
         <RecordEditor title="Supplies" records={storesRecords} setRecords={setStoresRecords} template={{ id: '', item: '', quantity: 0, unit: '', storage: '', desiredMinimum: 0, purchaseLocation: '', lastPrice: 0, expiration: '', notes: '' } satisfies StoresRecord} />
       </details>} /></fieldset>}
       <details className="betaConfiguration" open={new URLSearchParams(window.location.search).get('share') === 'ipad' ? true : undefined}>
-        <summary>Configuration <small>Cheats · sharing · local AI · backups · map · diagnostics · display</small></summary>
+        <summary>Configuration <small>Commands · cheats · sharing · local AI · backups · map · diagnostics · display</small></summary>
+        <CommandReference />
         <CheatSettings worldId={worldId || 'unassigned-world'} hosted={isHostedTelemetry} readOnly={readOnly} balance={operatingBalance} addLedger={amount => { setBankEntries(current => [cheatCredit(amount), ...current]); appendLog('CHEATS', `Added ${amount.toLocaleString()} sandbox credits to the ShipOS ledger only.`) }} />
         {configuration}
         <details><summary>Map options & contact filters</summary>{mapControls}</details>
@@ -10568,7 +10601,7 @@ export function ShipOSPage({
               </div>
             </section>
             <div className="shipOsModalActions">
-              {selectedContact.id !== currentShipContactId && <button type="button" onClick={() => setNavigationDestination(selectedContact)}>Project flight path</button>}
+              {selectedContact.id !== currentShipContactId && <button type="button" disabled={readOnly || !sharedNavigation.ready} onClick={() => void setNavigationDestination(selectedContact)}>Project flight path</button>}
               {selectedContact.id !== currentShipContactId && hailableContact(selectedContact) && <button type="button" onClick={() => prepareHailDraft(selectedContact)}>Prepare hail</button>}
               {selectedContact.id !== currentShipContactId && <button type="button" onClick={updateCurrentFromContact}>Use as manual map origin</button>}
               <button type="button" onClick={saveContactModal}>Save file</button>

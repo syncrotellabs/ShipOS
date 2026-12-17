@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promis
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crewCommandName, crewResultName, serializeCrewEnvelope } from './crew-commands.mjs'
+import { navigationFileName, serializeNavigation } from './navigation.mjs'
 
 const telemetryName = 'ShipOSLocalTelemetry.latest.json'
 const chatRequestName = 'ShipOSLocalTelemetry.chat-request.txt'
@@ -92,7 +93,7 @@ export async function runGameBridge(config, options = {}) {
       const telemetryFingerprint = telemetrySource ? fingerprint(telemetrySource) : ''
       const chatSource = await readBounded(chatRequestFile, 16_000)
       const crewSource = await readBounded(crewResultFile, 4096)
-      const body = { commandProtocol: 1 }
+      const body = { commandProtocol: 1, navigationProtocol: 1 }
       if (telemetrySource && telemetryFingerprint !== sentTelemetry) body.telemetry = JSON.parse(telemetrySource)
       if (chatSource) body.chatRequest = parseEnvelope(chatSource)
       if (crewSource) body.crewResult = parseEnvelope(crewSource)
@@ -111,6 +112,11 @@ export async function runGameBridge(config, options = {}) {
       if (result.crewCommand) {
         await writeFile(crewCommandFile + '.tmp', serializeCrewEnvelope(result.crewCommand), 'utf8')
         await rename(crewCommandFile + '.tmp', crewCommandFile)
+      }
+      if (result.navigation) {
+        const filename = path.join(config.storageDir, navigationFileName)
+        await writeFile(filename + '.tmp', serializeNavigation(result.navigation), 'utf8')
+        await rename(filename + '.tmp', filename)
       }
       if (acknowledgedReply && !result.reply) acknowledgedReply = ''
       if (result.reply) {

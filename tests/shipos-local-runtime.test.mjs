@@ -6,6 +6,7 @@ import test from 'node:test'
 import { request as httpRequest } from 'node:http'
 import { createShipOsServer, validatePacket, validateState } from '../runtime/server.mjs'
 import { parseArguments, parseEnvelope, runGameBridge, serializeEnvelope, validateBridgeUrl } from '../runtime/game-bridge.mjs'
+import { gameCommandHelp } from '../runtime/command-reference.mjs'
 
 const packet = (worldId = 'test-world-01', sequence = 1) => ({ worldId, worldName: 'Star System test', x: 1, y: 2, z: 3, sessionId: 'session-one', stamp: new Date().toISOString(), sequence, contacts: [] })
 const mission = title => ({ 'shipos-mission': { title, goal: '', startedAt: '' } })
@@ -220,6 +221,55 @@ test('opt-in in-game chat bridges a current mod session to Ollama and returns a 
   assert.ok(app.status().gameChat.lastReplyAt)
 })
 
+test('legacy game help is deterministic with comms and AI off, but still validates world and session', async t => {
+  const storage = await mkdtemp(path.join(tmpdir(), 'shipos-help-test-'))
+  t.after(() => rm(storage, { recursive: true, force: true }))
+  const chatRequestFile = path.join(storage, 'request.txt')
+  const chatReplyFile = path.join(storage, 'reply.txt')
+  let aiCalls = 0
+  const { app } = await fixture(t, { chatRequestFile, chatReplyFile, aiFetch: async () => { aiCalls++; throw Error('Help must not call AI') } })
+  const worldId = 'a'.repeat(32), sessionId = 'b'.repeat(32)
+  app.ingest({ ...packet(worldId), sessionId })
+  const envelope = (message, sequence, overrides = {}) => ({ version: '1', world: worldId, session: sessionId, request: `shipos-chat-${sessionId}-${sequence}`, stamp: new Date().toISOString(), player: Buffer.from('Engineer').toString('base64'), message: Buffer.from(message).toString('base64'), ...overrides })
+  const writeRequest = fields => writeFile(chatRequestFile, Object.entries(fields).map(([key, value]) => `${key}=${value}`).join('\n') + '\n')
+  await writeRequest(envelope('  HELP  ', 1))
+  assert.equal(await app.processGameChat(), true)
+  const originalReply = await readFile(chatReplyFile, 'utf8')
+  assert.equal(Buffer.from(parseEnvelope(originalReply).message, 'base64').toString('utf8'), gameCommandHelp.join(' '))
+  assert.equal(app.status().gameChat.enabled, false)
+  await writeRequest(envelope('help', 2, { session: 'c'.repeat(32) }))
+  assert.equal(await app.processGameChat(), false)
+  assert.equal(await readFile(chatReplyFile, 'utf8'), originalReply)
+  await writeRequest(envelope('helpful advice', 3))
+  assert.equal(await app.processGameChat(), true)
+  assert.match(Buffer.from(parseEnvelope(await readFile(chatReplyFile, 'utf8')).message, 'base64').toString('utf8'), /comms are disabled/)
+  assert.equal(aiCalls, 0)
+})
+
+test('authenticated bridge help can return while the web AI terminal is busy', async t => {
+  let started, finish
+  const aiStarted = new Promise(resolve => { started = resolve })
+  const aiResponse = new Promise(resolve => { finish = resolve })
+  const { app, request } = await fixture(t, { aiFetch: async () => { started(); return aiResponse } })
+  await request('/api/admin/ai', { model: 'test', host: '127.0.0.1', enabled: true })
+  await request('/api/admin/sharing', { enabled: true, address: '127.0.0.2' })
+  const bridge = await (await request('/api/admin/bridge-devices', { label: 'Help test' })).json()
+  const worldId = 'c'.repeat(32), sessionId = 'd'.repeat(32)
+  const exchange = body => fetch(bridge.bridgeUrl, { method: 'POST', headers: { Authorization: `Bearer ${bridge.token}`, 'Content-Type': 'application/json', 'X-ShipOS-Bridge': 'v1' }, body: JSON.stringify(body) })
+  const terminal = request('/api/ai/terminal', { message: 'Hold this request', history: [] })
+  try {
+    await aiStarted
+    const submitted = await exchange({ telemetry: { ...packet(worldId), sessionId }, chatRequest: { version: '1', world: worldId, session: sessionId, request: `shipos-chat-${sessionId}-1`, stamp: new Date().toISOString(), player: Buffer.from('Engineer').toString('base64'), message: Buffer.from('help').toString('base64') } })
+    assert.equal(submitted.status, 200)
+    assert.equal(await app.processBridgeGameChat(), true)
+    const { reply } = await (await exchange({})).json()
+    assert.equal(Buffer.from(reply.message, 'base64').toString('utf8'), gameCommandHelp.join(' '))
+  } finally {
+    finish(new Response(JSON.stringify({ choices: [{ message: { content: 'Done' } }] }), { status: 200 }))
+    assert.equal((await terminal).status, 200)
+  }
+})
+
 test('authenticated gaming-PC collector carries telemetry and ShipOS chat both ways across the private LAN', async t => {
   const storage = await mkdtemp(path.join(tmpdir(), 'shipos-game-bridge-test-'))
   t.after(async () => { await rm(storage, { recursive: true, force: true }) })
@@ -321,6 +371,7 @@ test('hosted relay retains the newest packet received during a slow upload', asy
   const uploads = []
   let finishFirst
   const { app, request } = await fixture(t, { relayFetch: async (_url, options) => {
+    if (_url.endsWith('/navigation')) return Response.json({ error: 'Not configured in telemetry-only fixture' }, { status: 503 })
     uploads.push(JSON.parse(options.body))
     if (uploads.length === 1) await new Promise(resolve => { finishFirst = resolve })
     return Response.json({ accepted: true }, { status: 202 })
@@ -338,7 +389,8 @@ test('hosted relay retains the newest packet received during a slow upload', asy
 test('hosted relay retries the final packet after a network failure without needing a new game packet', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   let attempts = 0
-  const { app, request } = await fixture(t, { relayFetch: async () => {
+  const { app, request } = await fixture(t, { relayFetch: async url => {
+    if (url.endsWith('/navigation')) return Response.json({ error: 'Not configured in telemetry-only fixture' }, { status: 503 })
     attempts++
     if (attempts === 1) throw Error('Temporary network loss')
     return Response.json({ accepted: true }, { status: 202 })

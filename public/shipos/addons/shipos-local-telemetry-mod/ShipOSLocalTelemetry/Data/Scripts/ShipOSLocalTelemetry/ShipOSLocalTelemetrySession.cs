@@ -20,7 +20,7 @@ namespace ShipOSLocalTelemetry
         private const string OutputFileName = "ShipOSLocalTelemetry.latest.json";
         private const string ChatRequestFileName = "ShipOSLocalTelemetry.chat-request.txt";
         private const string ChatReplyFileName = "ShipOSLocalTelemetry.chat-reply.txt";
-        private const string ModVersion = "2026.12.17.1";
+        private const string ModVersion = "2026.12.17.3";
         private const string FleetTag = "[ShipOS]";
         private const int MaxFleetGrids = 128;
         private const string WorldIdentityFile = "ShipOS.world-id.txt";
@@ -46,6 +46,8 @@ namespace ShipOSLocalTelemetry
         private bool _chatSubscribed;
         private readonly string _sessionId = Guid.NewGuid().ToString("N");
         private string _worldId;
+        private ShipOSNavigation _navigation;
+        private const string NavigationFileName = "ShipOSLocalTelemetry.navigation.txt";
         private string _pendingChatRequestId = string.Empty;
         private string _lastChatReplyId = string.Empty;
         private DateTime _chatPendingUntil = DateTime.MinValue;
@@ -91,6 +93,7 @@ namespace ShipOSLocalTelemetry
                 _chatTicks = 0;
                 ReadChatReply();
                 ReadCrewCommand();
+                ReadNavigation();
             }
             _ticks++;
             if (_ticks < TickInterval) return;
@@ -103,13 +106,23 @@ namespace ShipOSLocalTelemetry
             string request;
             if (!TryExtractShipOsMessage(messageText, out request)) return;
             sendToOthers = false;
-            if (HandleCrewChat(sender, request)) return;
-
-            if (string.IsNullOrWhiteSpace(request))
+            string[] helpLines;
+            if (ShipOSCommands.TryHelp(request, out helpLines))
             {
-                MyAPIGateway.Utilities.ShowMessage("ShipOS", "Use /shipos status or /shipos <message>. @ShipOS also works.");
+                foreach (string line in helpLines) MyAPIGateway.Utilities.ShowMessage("ShipOS", line);
                 return;
             }
+            if (request.Equals("nav", StringComparison.OrdinalIgnoreCase))
+            {
+                ReadNavigation();
+                IMyEntity subject = GetControlledEntity();
+                Vector3D position = subject == null ? Vector3D.Zero : subject.GetPosition();
+                MyAPIGateway.Utilities.ShowMessage("ShipOS", _navigation != null && _navigation.Active
+                    ? _navigation.Render(position.X, position.Y, position.Z, DateTime.UtcNow)
+                    : "No active flight path. Project one from the ShipOS telemetry map.");
+                return;
+            }
+            if (HandleCrewChat(sender, request)) return;
             if (request.Length > MaxChatRequestLength)
             {
                 MyAPIGateway.Utilities.ShowMessage("ShipOS", "That request is too long. Keep it under 500 characters.");
@@ -258,6 +271,7 @@ namespace ShipOSLocalTelemetry
             packet.Append('{');
             AppendString(packet, "source", "local-mod", false);
             AppendString(packet, "modVersion", ModVersion, true);
+            AppendNumber(packet, "navigationProtocol", 1, true);
             AppendString(packet, "ship", SafeName(subject, "Engineer"), true);
             AppendString(packet, "grid", SafeName(subject, "Controlled Entity"), true);
             AppendString(packet, "sessionId", _sessionId, true);
@@ -446,11 +460,32 @@ namespace ShipOSLocalTelemetry
             }
         }
 
-        private static void UpdateShipOsTextPanel(IMyTextPanel panel, IMyCubeGrid grid)
+        private void ReadNavigation()
+        {
+            if (_worldId == null || MyAPIGateway.Utilities == null || !MyAPIGateway.Utilities.FileExistsInGlobalStorage(NavigationFileName)) return;
+            try
+            {
+                using (TextReader reader = MyAPIGateway.Utilities.ReadFileInGlobalStorage(NavigationFileName))
+                {
+                    char[] buffer = new char[4097];
+                    int count = reader.ReadBlock(buffer, 0, buffer.Length);
+                    ShipOSNavigation value = ShipOSNavigation.Parse(new string(buffer, 0, count), _worldId, _sessionId, DateTime.UtcNow);
+                    if (value != null) _navigation = value;
+                }
+            }
+            catch { /* Keep the last known route with a stale marker; never interrupt telemetry. */ }
+        }
+
+        private void UpdateShipOsTextPanel(IMyTextPanel panel, IMyCubeGrid grid)
         {
             string command = FirstCommandLine(panel.CustomData);
             string output;
-            if (command.Equals("location", StringComparison.OrdinalIgnoreCase))
+            if ((command.Equals("location", StringComparison.OrdinalIgnoreCase) || command.Equals("navigation", StringComparison.OrdinalIgnoreCase)) && _navigation != null && _navigation.Active)
+            {
+                Vector3D position = grid == null ? panel.GetPosition() : grid.GetPosition();
+                output = _navigation.Render(position.X, position.Y, position.Z, DateTime.UtcNow);
+            }
+            else if (command.Equals("location", StringComparison.OrdinalIgnoreCase) || command.Equals("navigation", StringComparison.OrdinalIgnoreCase) || command.Equals("coordinates", StringComparison.OrdinalIgnoreCase))
             {
                 Vector3D position = grid == null ? panel.GetPosition() : grid.GetPosition();
                 output = "[SHIPOS]\nLOCATION\n\n"
@@ -460,12 +495,12 @@ namespace ShipOSLocalTelemetry
             }
             else if (string.IsNullOrEmpty(command))
             {
-                output = "[SHIPOS]\nNO COMMAND\n\nSet Custom Data to:\nlocation";
+                output = "[SHIPOS]\nNO COMMAND\n\nSet Custom Data to:\nnavigation\nor coordinates";
             }
             else
             {
                 string safeCommand = command.Length > 80 ? command.Substring(0, 80) + "…" : command;
-                output = "[SHIPOS]\nUNKNOWN COMMAND\n\n" + safeCommand + "\n\nAvailable:\nlocation";
+                output = "[SHIPOS]\nUNKNOWN COMMAND\n\n" + safeCommand + "\n\nAvailable:\nlocation\nnavigation\ncoordinates";
             }
 
             if (panel.ContentType != ContentType.TEXT_AND_IMAGE) panel.ContentType = ContentType.TEXT_AND_IMAGE;

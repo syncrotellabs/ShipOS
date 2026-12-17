@@ -1,4 +1,24 @@
-# ShipOS 0.2.0-beta.7 stabilization release
+# ShipOS 0.2.0-beta.9 shared navigation
+
+Date: 2026-12-17. See [setup and limits](NAVIGATION.md).
+
+- One projected destination and cruise speed per game world, synchronized between authorized local hosts, paired browsers and Echoboard. Destination coordinates travel with the route, independent of contact catalogs and mission-record autosave.
+- Concurrent edits use revision checks. Stale/offline writes never overwrite newer routes on reconnect. The last known route remains visible with a synchronization warning.
+- Mod **2026.12.17.3** and the beta.9 Windows collector display destination, current-to-target coordinates, distance and cruise ETA on `[SHIPOS]` LCDs. Existing `location` panels switch automatically; `navigation` is an explicit alias; `coordinates` stays XYZ-only. `/shipos nav` gives a non-AI navigation report.
+- Game chat already reaches the configured host Ollama via `/shipos <question>` or `@ShipOS <question>`; navigation facts now join its context. Browser may be closed; helper/collector and Ollama must remain running.
+- Existing relay keys now have limited navigation-plan read/write scope for their broadcast world, not mission records, AI chat, steering, crew or credit actions. Updated security/privacy documentation describes the scope. NPC work is unchanged.
+- Includes the beta.8 command reference below. Installer remains unsigned; actual in-game LCD rendering requires verification in Space Engineers after installing and reloading the world.
+
+## Previous: 0.2.0-beta.8 command reference
+
+Date: 2026-12-17. Local development build; publication is a separate release step.
+
+- Added a closed-by-default **Commands & shortcuts** drawer inside Configuration on Telemetry and Mission control, including the hosted UI.
+- Mod **2026.12.17.2** answers `/shipos help`, `/shipos`, and `@ShipOS help` locally, before the AI queue. Help does not need a collector, enabled comms, or Ollama. Reload the world after installing the updated mod.
+- The local host also answers `help` from older connected mods without calling AI, including when comms are off or the web AI terminal is busy. Existing authentication, world/session checks, and action approvals remain intact.
+- One catalog drives the web reference, host fallback, and generated C# help. Builds and tests check synchronization and chat length limits. See [Commands](COMMANDS.md).
+
+## Previous: 0.2.0-beta.7 stabilization release
 
 Date: 2026-12-17. A stabilization checkpoint, not a claim of completed live-game certification.
 

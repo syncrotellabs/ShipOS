@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { crc32, deflateRawSync } from 'node:zlib'
+import { commandHelpFile, renderCommandHelp } from './generate-command-help.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const modRoot = 'public/shipos/addons/shipos-local-telemetry-mod'
@@ -47,6 +48,7 @@ export function zip(files) {
 }
 
 export async function buildDownloads(outputDir = path.join(root, 'public/shipos/addons')) {
+  if (await readFile(commandHelpFile, 'utf8') !== renderCommandHelp()) throw Error('Command help is stale. Run pnpm commands before packaging.')
   const read = name => readFile(path.join(root, name))
   const { version } = JSON.parse(await read('package.json'))
   const session = await read(`${modRoot}/${scripts}/ShipOSLocalTelemetrySession.cs`)
@@ -55,17 +57,22 @@ export async function buildDownloads(outputDir = path.join(root, 'public/shipos/
   const mod = zip([
     [`${scripts}/ShipOSLocalTelemetrySession.cs`, session],
     [`${scripts}/ShipOSCrew.cs`, await read(`${modRoot}/${scripts}/ShipOSCrew.cs`)],
+    [`${scripts}/ShipOSCommands.cs`, await readFile(commandHelpFile)],
+    [`${scripts}/ShipOSNavigation.cs`, await read(`${modRoot}/${scripts}/ShipOSNavigation.cs`)],
     ['install-shipos-local-telemetry-mod.cmd', await read(`${modRoot}/install-shipos-local-telemetry-mod.cmd`)],
     ['README.md', (await read(`${modRoot}/README.md`)).toString().replace('../../../../docs/MISSION_CONTROL.md', 'docs/MISSION_CONTROL.md')],
     ['docs/MISSION_CONTROL.md', await read('docs/MISSION_CONTROL.md')],
     ['docs/REMOTE_GAME_BRIDGE.md', await read('docs/REMOTE_GAME_BRIDGE.md')],
+    ['docs/NAVIGATION.md', await read('docs/NAVIGATION.md')],
     ['LICENSE', await read('LICENSE')],
   ])
   const collector = zip([
     ['runtime/game-bridge.mjs', await read('runtime/game-bridge.mjs')],
     ['runtime/crew-commands.mjs', await read('runtime/crew-commands.mjs')],
+    ['runtime/navigation.mjs', await read('runtime/navigation.mjs')],
     ['README.md', await read('docs/REMOTE_GAME_BRIDGE.md')],
     ['docs/MISSION_CONTROL.md', await read('docs/MISSION_CONTROL.md')],
+    ['docs/NAVIGATION.md', await read('docs/NAVIGATION.md')],
     ['LICENSE', await read('LICENSE')],
   ])
   await mkdir(outputDir, { recursive: true })

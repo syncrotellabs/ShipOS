@@ -15,9 +15,9 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ShipOS Setup")]
 [assembly: AssemblyCompany("syncrotellabs")]
 [assembly: AssemblyProduct("ShipOS")]
-[assembly: AssemblyVersion("0.2.0.7")]
-[assembly: AssemblyFileVersion("0.2.0.7")]
-[assembly: AssemblyInformationalVersion("0.2.0-beta.7")]
+[assembly: AssemblyVersion("0.2.0.9")]
+[assembly: AssemblyFileVersion("0.2.0.9")]
+[assembly: AssemblyInformationalVersion("0.2.0-beta.9")]
 
 // Per-user, offline installer. No elevation, downloaded code, or firewall changes.
 // Express setup safely enables the local telemetry mod in the latest save with a retained backup.
@@ -28,7 +28,7 @@ internal static class Setup
     private static readonly string NormalRoot = Path.Combine(Local, "Programs", "ShipOS");
     private static readonly string DataRoot = Path.Combine(Local, "ShipOS");
     private const string Marker = ".shipos-install-v1";
-    private const string Version = "0.2.0-beta.7";
+    private const string Version = "0.2.0-beta.9";
     private static string InstallRoot = NormalRoot;
     private static bool TestMode;
     private static bool Quiet;
@@ -370,7 +370,7 @@ internal static class Setup
                     entry.ExtractToFile(target, false);
                 }
             }
-            foreach (string required in new string[] { "runtime/node.exe", "runtime/server.mjs", "runtime/game-bridge.mjs", "runtime/crew-commands.mjs", "runtime/helper.ps1", "dist/index.html", "mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSCrew.cs" })
+            foreach (string required in new string[] { "runtime/node.exe", "runtime/server.mjs", "runtime/game-bridge.mjs", "runtime/crew-commands.mjs", "runtime/navigation.mjs", "runtime/command-reference.mjs", "runtime/command-reference.json", "runtime/helper.ps1", "dist/index.html", "mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSCrew.cs", "mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSCommands.cs", "mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSNavigation.cs" })
                 if (!File.Exists(Path.Combine(stage, required.Replace('/', Path.DirectorySeparatorChar)))) throw new Exception("The installer payload is incomplete. Download it again.");
             File.WriteAllText(Path.Combine(stage, Marker), Version);
             Directory.CreateDirectory(Path.GetDirectoryName(InstallRoot));

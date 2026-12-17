@@ -8,6 +8,8 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validStateField } from './validate.mjs'
 import { createCrewCommands, crewCommandName, crewResultName, serializeCrewEnvelope } from './crew-commands.mjs'
+import { gameCommandHelp, isHelpRequest } from './command-reference.mjs'
+import { createNavigationStore, navigationEnvelope, navigationFileName, serializeNavigation, validateNavigationPlan, validNavigationWorld } from './navigation.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const digest = value => createHash('sha256').update(value).digest('hex')
@@ -99,6 +101,7 @@ export async function createShipOsServer(options = {}) {
     return row ? JSON.parse(row.value) : fallback
   }
   const setSetting = (key, value) => db.prepare('INSERT OR REPLACE INTO settings VALUES (?,?)').run(key, JSON.stringify(value))
+  const navigation = createNavigationStore(db, 'local')
   const aiSettings = () => {
     const saved = getSetting('ai', {})
     return { model: String(saved.model || ''), enabled: Boolean(saved.enabled), host: safeAiHost(saved.host) }
@@ -142,6 +145,11 @@ export async function createShipOsServer(options = {}) {
   let relayPendingPacket = null
   let relayGeneration = 0
   let relayController = null
+  let navigationBusy = false
+  let navigationCheckedAt = 0
+  let navigationNextPoll = 0
+  let navigationError = ''
+  const navigationControllers = new Set()
   let stopped = false
   let localPort = port
   const localSessions = new Map()
@@ -149,6 +157,51 @@ export async function createShipOsServer(options = {}) {
   const worldState = () => {
     const row = db.prepare('SELECT * FROM worlds WHERE id=?').get(activeWorld)
     return { worldId: row.id, name: row.name, state: JSON.parse(row.state), revision: row.revision, updatedAt: row.updatedAt }
+  }
+  const navigationState = () => !validNavigationWorld(activeWorld) ? null : relaySettings().enabled
+    ? getSetting(`navigationRelay:${activeWorld}`, null) : navigation.read(activeWorld)
+  const navigationSynced = () => !relaySettings().enabled || (navigationCheckedAt > Date.now() - 15000 && !navigationError)
+  const navigationDisplay = () => navigationEnvelope(navigationState(), latest, navigationSynced())
+  const exchangeNavigation = async body => {
+    const relay = relaySettings(), generation = relayGeneration, worldId = activeWorld
+    const controller = new AbortController()
+    navigationControllers.add(controller)
+    try {
+      const response = await relayFetch('https://shipos.echoboardhq.com/api/relay/navigation', {
+        method: 'POST', redirect: 'error', headers: { Authorization: `Bearer ${relay.token}`, 'Content-Type': 'application/json', 'X-ShipOS-Relay': 'navigation-v1' },
+        body: JSON.stringify(body), signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+      })
+      const value = await response.json().catch(() => ({}))
+      if (stopped || generation !== relayGeneration || activeWorld !== worldId) throw fail(409, 'The world or relay configuration changed. Refresh the navigation plan.')
+      if (!response.ok) throw fail(response.status === 409 ? 409 : 503, value.error || 'Shared navigation is unavailable. No flight path was queued.')
+      if (value.worldId !== worldId || value.authority !== 'hosted' || !/^[a-f0-9-]{36}$/.test(value.revision || '') || !Number.isSafeInteger(value.sequence) || value.sequence < 0) throw fail(503, 'Invalid navigation relay response.')
+      value.plan = validateNavigationPlan(value.plan)
+      const cached = navigationState()
+      // A slower poll must never replace an acknowledged newer edit.
+      if (!cached || value.sequence >= cached.sequence) setSetting(`navigationRelay:${worldId}`, value)
+      navigationCheckedAt = Date.now(); navigationError = ''
+      return navigationState()
+    } catch (error) {
+      if (!stopped && generation === relayGeneration && activeWorld === worldId) navigationError = error.message
+      throw error.status ? error : fail(503, 'Shared navigation is unreachable. No flight path was queued; retry when connected.')
+    } finally { navigationControllers.delete(controller) }
+  }
+  const pollNavigation = async () => {
+    if (stopped || navigationBusy || !validNavigationWorld(activeWorld) || !relaySettings().enabled || Date.now() < navigationNextPoll) return
+    navigationBusy = true; navigationNextPoll = Date.now() + 2000
+    try { await exchangeNavigation({ worldId: activeWorld }) } catch { /* visible through navigation status; never replay offline writes */ }
+    finally { navigationBusy = false }
+  }
+  const writeNavigationFile = () => {
+    if (!gameStorageDir || activeBridgeDeviceId) return
+    const envelope = navigationDisplay()
+    if (!envelope) return
+    try {
+      mkdirSync(gameStorageDir, { recursive: true })
+      const filename = path.join(gameStorageDir, navigationFileName)
+      writeFileSync(filename + '.tmp', serializeNavigation(envelope), { mode: 0o600 })
+      renameSync(filename + '.tmp', filename)
+    } catch { navigationError = 'Could not update the local navigation LCD file.' }
   }
   const crew = createCrewCommands(db, () => ({ packet: latest, worldId: activeWorld, state: worldState().state, deviceId: activeBridgeDeviceId, transport: activeBridgeDeviceId ? bridgeCommandProtocols.get(activeBridgeDeviceId) === 1 : Boolean(gameStorageDir) }))
   const acceptGameResult = (result, deviceId) => {
@@ -210,7 +263,7 @@ export async function createShipOsServer(options = {}) {
     return worldState()
   }
   const status = () => ({
-    version: '0.2.0-beta.7', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    version: '0.2.0-beta.9', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
     telemetry: { connected: Boolean(latest) && Date.now() - Date.parse(latest.stamp) < 15_000, stamp: latest?.stamp ?? null, accepted, rejected, error: lastError, watchFile, stableWorldIdentity: Boolean(latest?.worldId) },
     sharing: { enabled: Boolean(lanServer), address: lanAddress, url: lanAddress ? `http://${lanAddress}:${localPort}/` : null, addresses: addresses() },
     ai: aiSettings(),
@@ -234,6 +287,7 @@ export async function createShipOsServer(options = {}) {
       lastSuccessAt: relayLastSuccessAt,
       error: relayError,
     },
+    navigation: { synchronized: navigationSynced(), error: navigationError, lcdProtocol: latest?.navigationProtocol || 0 },
     database: 'SQLite', dataDir,
   })
   const callOllama = async ({ content, context, system, maxTokens = 800 }) => {
@@ -259,9 +313,13 @@ export async function createShipOsServer(options = {}) {
   const chatContext = () => {
     const packet = latest
     const ageSeconds = packet?.stamp ? Math.max(0, Math.round((Date.now() - Date.parse(packet.stamp)) / 1000)) : null
+    const plan = navigationState()?.plan
+    const distance = plan && packet ? Math.hypot(...['x', 'y', 'z'].map(axis => plan.destination[axis] - packet[axis])) : null
     const factCard = [
       packet?.stamp ? `Observed packet: ${packet.stamp} (${ageSeconds} seconds old)` : 'Observed packet: unavailable',
       packet?.worldName ? `World: ${packet.worldName}` : null,
+      plan ? `Planned destination: ${plan.destination.name}. Route ${navigationSynced() ? 'synchronized' : 'last known, sync unavailable'}.` : 'Navigation: no active flight path.',
+      plan && distance !== null ? `Planned straight-line distance: ${distance.toFixed(2)} m. Cruise ETA: ${Math.ceil(distance / plan.cruiseSpeed)} seconds at ${plan.cruiseSpeed} m/s; excludes acceleration, braking and obstacles. Not autopilot.` : null,
       packet?.ship || packet?.grid ? `Subject: ${packet.ship || packet.grid}${packet.controlMode ? ` (${packet.controlMode})` : ''}` : null,
       Number.isFinite(packet?.speed) ? `Speed: ${packet.speed} m/s` : null,
       Number.isFinite(packet?.verticalSpeed) ? `Vertical speed: ${packet.verticalSpeed} m/s` : null,
@@ -288,6 +346,7 @@ export async function createShipOsServer(options = {}) {
       motion: packet ? { speed: packet.speed, verticalSpeed: packet.verticalSpeed, horizontalSpeed: packet.horizontalSpeed, surfaceAltitude: packet.surfaceAltitude, naturalGravity: packet.naturalGravity } : null,
       systems: packet ? { batteryPercent: packet.batteryPercent, hydrogenPercent: packet.hydrogenPercent, oxygenPercent: packet.oxygenPercent, jumpPercent: packet.jumpPercent, cargoPercent: packet.cargoPercent, nonFunctionalBlockCount: packet.nonFunctionalBlockCount, notWorkingBlockCount: packet.notWorkingBlockCount } : null,
       contacts: packet ? { count: Array.isArray(packet.contacts) ? packet.contacts.length : null, taggedFriendlyGrids: Array.isArray(packet.fleet) ? packet.fleet.length : null } : null,
+      navigation: navigationState()?.plan ? { ...navigationState().plan, synchronized: navigationSynced(), etaBasis: 'straight-line distance at planned cruise speed, excluding acceleration and obstacles', distanceMeters: packet ? Math.hypot(...['x', 'y', 'z'].map(axis => navigationState().plan.destination[axis] - packet[axis])) : null } : null,
     })
   }
   const parseChatEnvelope = source => Object.fromEntries(String(source).split(/\r?\n/).map(line => {
@@ -322,19 +381,28 @@ export async function createShipOsServer(options = {}) {
     try { if (chatRequestFile && existsSync(chatRequestFile)) unlinkSync(chatRequestFile) } catch { /* The next poll can retry cleanup. */ }
   }
   const handleGameChatRequest = async (request, deliver, cleanup) => {
-    if (gameChatBusy || aiBusy) return false
+    const message = decodeChatValue(request.message).trim()
+    const help = isHelpRequest(message)
+    if (gameChatBusy || (aiBusy && !help)) return false
     gameChatBusy = true
     try {
       if (request.version !== '1' || !/^shipos-chat-[a-f0-9]{32}-\d+$/.test(request.request || '') || !/^[a-f0-9]{32}$/.test(request.session || '') || !/^[a-f0-9]{32}$/.test(request.world || '')) throw Error('Invalid in-game chat request envelope.')
       if (request.request === gameChatLastRequestId) { cleanup(); return false }
       const player = decodeChatValue(request.player).slice(0, 80)
-      const message = decodeChatValue(request.message).trim()
       if (!message || message.length > 500) throw Error('Invalid in-game chat request text.')
       const requestStamp = Date.parse(request.stamp || '')
       if (!Number.isFinite(requestStamp) || requestStamp < Date.now() - 120_000 || requestStamp > Date.now() + 60_000) throw Error('Expired in-game chat request.')
       if (latest?.sessionId !== request.session || latest?.worldId !== request.world) return false
       gameChatLastRequestId = request.request
       gameChatLastRequestAt = new Date().toISOString()
+      // Compatibility for already-installed mods; updated mods answer help locally.
+      if (help) {
+        deliver(chatReplyEnvelope(request.session, request.request, gameCommandHelp.join('\n')))
+        gameChatLastReplyAt = new Date().toISOString()
+        gameChatError = ''
+        cleanup()
+        return true
+      }
       const settings = gameChatSettings()
       if (!settings.enabled) {
         deliver(chatReplyEnvelope(request.session, request.request, 'In-game ShipOS comms are disabled. Enable them in the ShipOS Configuration drawer.'))
@@ -372,7 +440,7 @@ export async function createShipOsServer(options = {}) {
     return handleGameChatRequest(request, envelope => writeChatReply(envelope), clearChatRequest)
   }
   const processBridgeGameChat = async () => {
-    if (gameChatBusy || aiBusy || !bridgePendingRequests.size) return false
+    if (gameChatBusy || !bridgePendingRequests.size) return false
     for (const [deviceId, request] of bridgePendingRequests) {
       if (latest?.sessionId === request.session && latest?.worldId === request.world) {
         return handleGameChatRequest(request, envelope => bridgeReplies.set(deviceId, envelope), () => bridgePendingRequests.delete(deviceId))
@@ -458,6 +526,7 @@ export async function createShipOsServer(options = {}) {
       activeWorld = id
       setSetting('activeWorld', id)
       backedUpRevision = -1
+      navigationCheckedAt = 0; navigationError = ''; navigationNextPoll = 0
     }
     latest = packet
     activeBridgeDeviceId = bridgeDeviceId
@@ -499,13 +568,13 @@ export async function createShipOsServer(options = {}) {
     if (!match || !validBridgeToken(match[1])) return null
     return db.prepare('SELECT id,label,createdAt,lastSeenAt FROM bridge_devices WHERE tokenHash=?').get(digest(match[1])) || null
   }
-  const bodyJson = async req => {
+  const bodyJson = async (req, maxSize = 13_000_000) => {
     if (!String(req.headers['content-type'] || '').startsWith('application/json')) throw fail(415, 'JSON requests only.')
     let size = 0
     const chunks = []
     for await (const chunk of req) {
       size += chunk.length
-      if (size > 13_000_000) throw fail(413, 'Request too large.')
+      if (size > maxSize) throw fail(413, 'Request too large.')
       chunks.push(chunk)
     }
     try {
@@ -599,7 +668,8 @@ export async function createShipOsServer(options = {}) {
         if (reply && Date.parse(reply.expires) < Date.now()) { bridgeReplies.delete(device.id); reply = null }
         const acceptedCrewResult = body.crewResult ? acceptGameResult(body.crewResult, device.id) : false
         const crewCommand = crew.deliver(device.id)
-        return json(res, 200, { acceptedTelemetry, acceptedChat, reply, acceptedCrewResult, crewCommand })
+        const navigation = body.navigationProtocol === 1 && device.id === activeBridgeDeviceId ? navigationDisplay() : null
+        return json(res, 200, { acceptedTelemetry, acceptedChat, reply, acceptedCrewResult, crewCommand, navigation })
       }
       if (route.startsWith('/api/')) {
         if (!user) throw fail(401, 'Pair this device from the gaming PC.')
@@ -611,6 +681,20 @@ export async function createShipOsServer(options = {}) {
           return json(res, 200, value)
         }
         if (route === '/api/state' && req.method === 'GET') return json(res, 200, worldState())
+        if (route === '/api/navigation' && ['GET', 'PUT'].includes(req.method)) {
+          const body = req.method === 'PUT' ? await bodyJson(req, 4096) : { worldId: url.searchParams.get('worldId') }
+          if (body.worldId !== activeWorld || !validNavigationWorld(activeWorld)) throw fail(409, 'The game world changed or has no stable identity. Wait for telemetry.')
+          if (req.method === 'PUT') {
+            validateNavigationPlan(body.plan)
+            const value = relaySettings().enabled ? await exchangeNavigation(body) : navigation.write(body)
+            writeNavigationFile()
+            return json(res, 200, { ...value, synchronized: navigationSynced(), error: navigationError })
+          }
+          await pollNavigation()
+          const value = navigationState()
+          if (!value) throw fail(503, navigationError || 'Waiting for shared navigation. No local route will be uploaded automatically.')
+          return json(res, 200, { ...value, synchronized: navigationSynced(), error: navigationError })
+        }
         if (route === '/api/crew' && req.method === 'GET') return json(res, 200, crew.status())
         if (route === '/api/admin/crew/spawn' && req.method === 'POST') return json(res, 202, crew.request(await bodyJson(req)))
         if (route === '/api/admin/cheats/credits' && req.method === 'POST') return json(res, 202, crew.requestCredits(await bodyJson(req)))
@@ -710,6 +794,8 @@ export async function createShipOsServer(options = {}) {
           if (!body.enabled) {
             relayGeneration++
             relayController?.abort()
+            for (const controller of navigationControllers) controller.abort()
+            navigationCheckedAt = 0; navigationNextPoll = 0; navigationError = ''
             relayPendingPacket = null
             setSetting('telemetryRelay', { enabled: false, token: '' })
             relayError = ''
@@ -720,6 +806,8 @@ export async function createShipOsServer(options = {}) {
           if (!validRelayToken(body.token)) throw fail(400, 'Paste a valid relay key generated by the hosted ShipOS administrator page.')
           relayGeneration++
           relayController?.abort()
+          for (const controller of navigationControllers) controller.abort()
+          navigationCheckedAt = 0; navigationNextPoll = 0; navigationError = ''
           setSetting('telemetryRelay', { enabled: true, token: String(body.token) })
           relayError = latest ? 'Waiting to send the current game packet.' : 'Waiting for game telemetry.'
           relayLastSuccessAt = null
@@ -766,11 +854,12 @@ export async function createShipOsServer(options = {}) {
   if (savedSharing.enabled && addresses().includes(savedSharing.address)) {
     try { await enableSharing(savedSharing.address) } catch (error) { lastError = `LAN sharing could not start: ${error.message}` }
   }
-  const poll = async () => { await readTelemetry(); processCrewFiles(); void flushTelemetryRelay(); await processGameChat(); await processBridgeGameChat(); await maybeSendProactiveChat() }
+  const poll = async () => { await readTelemetry(); if (stopped) return; processCrewFiles(); void flushTelemetryRelay(); void pollNavigation(); writeNavigationFile(); await processGameChat(); await processBridgeGameChat(); await maybeSendProactiveChat() }
   const timer = setInterval(() => void poll(), 1000)
   const close = async () => {
     stopped = true; clearInterval(timer)
     relayController?.abort()
+    for (const controller of navigationControllers) controller.abort()
     await turnSharingOff()
     server.closeAllConnections()
     await new Promise(resolve => server.close(resolve))
