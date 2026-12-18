@@ -8,7 +8,8 @@ const quartersTree = ts.createSourceFile('quarters.ts', fs.readFileSync(new URL(
 const damageTree = ts.createSourceFile('damage.ts', fs.readFileSync(new URL('../src/damage.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
 const covenantSource = fs.readFileSync(new URL('../src/covenant.ts', import.meta.url), 'utf8')
 const covenantTree = ts.createSourceFile('covenant.ts', covenantSource, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
-for (const file of [tree, quartersTree, damageTree, covenantTree]) for (const statement of file.statements) if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type)
+const armadaTree = ts.createSourceFile('armada.ts', fs.readFileSync(new URL('../src/armada.ts', import.meta.url), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
+for (const file of [tree, quartersTree, damageTree, covenantTree, armadaTree]) for (const statement of file.statements) if (ts.isTypeAliasDeclaration(statement)) aliases.set(statement.name.text, statement.type)
 function schema(node, depth = 0) {
   if (!node || depth > 20) throw Error('Cannot resolve persistent state type.')
   if (node.kind === ts.SyntaxKind.StringKeyword) return { type: 'string' }

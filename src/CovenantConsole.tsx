@@ -8,11 +8,18 @@ import { bridgeCovenantRecords, covenantBeds, recordCovenantTraveler } from './c
 import { portraitOptions } from './portraitCatalog'
 import { Quarters } from './Quarters'
 import { localApi } from './localState'
-import { buildQuartersRows, type BedScan, type QuartersState } from './quarters'
+import { buildQuartersRows, type BedOwner, type BedScan, type QuartersState } from './quarters'
 
 export const covenantWorldMismatch = (state: CovenantState, worldId: string) => Boolean(
   (state.vessel && state.vessel.worldId !== worldId) || (state.portraitCatalog && state.portraitCatalog.worldId !== worldId),
 )
+
+/** Resolve only an exact saved owner link; never substitute another person's face. */
+export function covenantBedPortraitId(owner: BedOwner, people: readonly Pick<CovenantPerson, 'crewId' | 'passengerId' | 'portraitId'>[], crew: readonly { id: string; portraitId?: string }[], passengers: readonly { id: string; portraitId?: string }[], portraits: readonly { id: string }[]): string | undefined {
+  const person = people.find(item => owner.kind === 'crew' ? item.crewId === owner.id : item.passengerId === owner.id)
+  const portraitId = person ? person.portraitId : (owner.kind === 'crew' ? crew : passengers).find(item => item.id === owner.id)?.portraitId
+  return portraitId && portraits.some(item => item.id === portraitId) ? portraitId : undefined
+}
 
 export function CovenantConsole(props: {
   state: CovenantState; setState: Dispatch<SetStateAction<CovenantState>>
@@ -21,6 +28,7 @@ export function CovenantConsole(props: {
   passengers: PassengerFile[]; setPassengers: Dispatch<SetStateAction<PassengerFile[]>>
   quarters: QuartersState; setQuarters: Dispatch<SetStateAction<QuartersState>>
   initialTab?: CovenantTab
+  armada?: ReactNode
   contacts: { id: string; name: string; x: number; y: number; z: number; kind?: string }[]
   position: { x: number; y: number; z: number } | null
   shipName?: string; shipId?: string; cruiseSpeed: number
@@ -146,13 +154,17 @@ export function CovenantConsole(props: {
     {mismatch && <p className="betaNotice" role="alert">This register belongs to another game world. Switch back to that world before changing its bookings.</p>}
     {scanError && <p className="betaNotice">Bed availability cannot be confirmed: {scanError}. Saved records are preserved; new berth bookings require a current scan.</p>}
     <CovenantDispatch state={state} setState={commit} worldId={props.worldId} readOnly={disabled} tab={tab} onTabChange={setTab}
+      armada={props.armada}
       contacts={props.contacts} position={props.position} shipName={props.shipId ? props.shipName : scans[0]?.shipName || props.shipName} shipId={props.shipId || scans[0]?.shipId} cruiseSpeed={props.cruiseSpeed} beds={beds}
       onNavigate={stop => { void props.onNavigate(stop).then(ok => setNotice(ok ? `Projected course to ${stop.name}. The shared map and navigation LCD will display this destination.` : 'Could not publish this course. Check the game connection and navigation status.')).catch(error => setNotice(error.message)) }}
       onSettle={settle} onOpenQuarters={openQuarters}
       people={<CovenantPeople state={state} setState={commit} readOnly={disabled} portraits={props.portraits} portrait={props.portrait} passengers={props.passengers} requestedPerson={requestedPerson} onHire={hire} onOpenCrew={person => props.onOpenRecord(person, 'crew')} onOpenRecord={props.onOpenRecord} onAddTraveler={addTraveler} onImportPortraitContacts={() => importPortraitContacts(true)} onManageBerth={person => { setBerthPersonId(person.id); setTab('quarters') }} />}
       quarters={<>
         {berthPerson && <div className="covenantNotice covenantBerthContext"><h3>A berth for {berthPerson.name}</h3><p>{berthOwner ? 'Choose an empty bed and select Edit bed. This person is proposed as its owner; occupied beds keep their current owner. Nothing changes until you save and confirm any move.' : 'Hire this contact or add a passenger/patient record from their profile before assigning a berth.'}</p><div className="covenantActions"><button type="button" onClick={() => { setRequestedPerson({ id: berthPerson.id, sequence: Date.now() }); setTab('people') }}>Back to profile</button><button type="button" onClick={() => setBerthPersonId(null)}>Clear person focus</button></div></div>}
-        <Quarters worldId={props.worldId} readOnly={disabled} hosted={props.hosted} state={props.quarters} setState={props.setQuarters} crew={props.crew} passengers={props.passengers} focusOwner={berthOwner} preferredShipId={state.vessel?.id} ownerAliases={state.people.filter(person => person.crewId && person.passengerId).map(person => [{ kind: 'crew', id: person.crewId! }, { kind: 'passenger', id: person.passengerId! }])} openPerson={openPerson} />
+        <Quarters worldId={props.worldId} readOnly={disabled} hosted={props.hosted} state={props.quarters} setState={props.setQuarters} crew={props.crew} passengers={props.passengers} focusOwner={berthOwner} preferredShipId={state.vessel?.id} ownerAliases={state.people.filter(person => person.crewId && person.passengerId).map(person => [{ kind: 'crew', id: person.crewId! }, { kind: 'passenger', id: person.passengerId! }])} openPerson={openPerson} renderOwnerPortrait={owner => {
+          const portraitId = !mismatch && covenantBedPortraitId(owner, state.people, props.crew, props.passengers, props.portraits)
+          return portraitId ? props.portrait(portraitId) : null
+        }} />
       </>}
     />
   </>

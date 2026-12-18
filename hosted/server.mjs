@@ -12,6 +12,7 @@ import { validateCovenantState } from '../runtime/covenant-domain.mjs'
 import { missionRecords, applyMissionRecords } from '../runtime/mission-sync.mjs'
 import { validatePacket } from '../runtime/server.mjs'
 import { publicFlightSnapshot, publicFlightAsset } from './public-flight.mjs'
+import { createFleetStore, validateArmadaState } from '../runtime/armada.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -50,6 +51,7 @@ function validateState(state) {
   for (const [key, value] of Object.entries(state)) {
     if (!/^shipos-[a-z0-9-]{1,90}$/.test(key) || key.startsWith('shipos-sync-') || !validStateField(key, value)) throw fail(400, `Invalid record structure in ${key}.`)
     if (key === 'shipos-quarters') validateQuartersState(value)
+    if (key === 'shipos-armada') validateArmadaState(value)
     if (key === 'shipos-covenant') { const issues = validateCovenantState(value); if (issues.length) throw fail(400, issues[0]) }
     if (JSON.stringify(value).length > 3_000_000) throw fail(413, 'A ShipOS field is too large.')
   }
@@ -110,6 +112,8 @@ export async function createHostedShipOsServer(options = {}) {
   if (!db.prepare('PRAGMA table_info(relayDevices)').all().some(column => column.name === 'missionWorldId')) db.exec('ALTER TABLE relayDevices ADD COLUMN missionWorldId TEXT DEFAULT NULL')
   const navigation = createNavigationStore(db, 'hosted')
   const beds = createBedStore(db)
+  const fleetStore = createFleetStore(db)
+  if (!db.prepare('SELECT 1 FROM fleet_observations LIMIT 1').get()) for (const row of db.prepare('SELECT packet FROM relayPackets ORDER BY id').all()) fleetStore.observe(JSON.parse(row.packet))
   const activeMissionWorld = () => {
     const observed = latestTelemetryRow()
     return observed && db.prepare('SELECT worldId FROM missionSyncWorlds WHERE worldId=?').get(observed.worldId) ? observed.worldId : 'hosted-world'
@@ -186,6 +190,7 @@ export async function createHostedShipOsServer(options = {}) {
     try {
       db.prepare('INSERT INTO relayPackets(relayId,worldId,stamp,receivedAt,packet) VALUES (?,?,?,?,?)').run(relay.id, worldId, packet.stamp, receivedAt, JSON.stringify(packet))
       beds.observe(packet)
+      fleetStore.observe(packet)
       db.prepare('UPDATE relayDevices SET lastSeenAt=? WHERE id=?').run(receivedAt, relay.id)
       db.prepare('DELETE FROM relayPackets WHERE id NOT IN (SELECT id FROM relayPackets ORDER BY id DESC LIMIT 1000)').run()
       db.prepare('DELETE FROM relayPackets WHERE id IN (SELECT id FROM (SELECT id, SUM(length(packet)) OVER (ORDER BY id DESC) AS bytes FROM relayPackets) WHERE bytes > 32000000)').run()
@@ -304,12 +309,17 @@ export async function createHostedShipOsServer(options = {}) {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
           const missionWorldId = activeMissionWorld()
-          return json(res, 200, { version: '0.2.0-beta.18', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          return json(res, 200, { version: '0.2.0-beta.19', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()
           if (!row) throw fail(503, 'Waiting for the gaming PC telemetry relay.')
           return json(res, 200, JSON.parse(row.packet))
+        }
+        if (route === '/api/fleet' && req.method === 'GET') {
+          const worldId = url.searchParams.get('worldId'), row = latestTelemetryRow()
+          if (worldId !== row?.worldId) throw fail(409, 'The broadcast world changed. Reload the fleet register.')
+          return json(res, 200, fleetStore.read(worldId, JSON.parse(row.packet)))
         }
         if (route === '/api/telemetry/history' && req.method === 'GET') {
           const row = latestTelemetryRow()

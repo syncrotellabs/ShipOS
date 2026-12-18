@@ -98,7 +98,7 @@ async function catalogHarness(changes = {}) {
   const props = { state: covenant.createCovenantState(), setState: value => writes.push(['state', value]), worldId, readOnly: false, hosted: false, crew: [], setCrew: value => writes.push(['crew', value]), passengers: [], setPassengers: value => writes.push(['passengers', value]), quarters: state([]), setQuarters: () => assert.fail('catalog changes beds'), contacts: [], position: null, cruiseSpeed: 100, portraits: catalog.portraitOptions, portrait: () => null, onNavigate: () => assert.fail('catalog navigates'), onRecordPayout: () => assert.fail('catalog pays'), onOpenRecord: () => {}, log: () => assert.fail('catalog logs game actions'), ...changes }
   const element = CovenantConsole(props)
   const dispatch = element.props.children.find(child => child?.type === Dispatch)
-  return { writes, hydrate: effects.find(effect => effect.dependencies?.length === 6).callback, importPortraits: dispatch.props.people.props.onImportPortraitContacts, mutate: dispatch.props.setState, disabled: dispatch.props.readOnly }
+  return { writes, hydrate: effects.find(effect => effect.dependencies?.length === 6).callback, importPortraits: dispatch.props.people.props.onImportPortraitContacts, mutate: dispatch.props.setState, disabled: dispatch.props.readOnly, quarters: dispatch.props.quarters.props.children.find(child => child?.type === Quarters) }
 }
 
 test('portrait initialization is a persisted effect, idempotent under repeated effects, and never mutates during render', async () => {
@@ -149,4 +149,111 @@ test('Covenant binds to the opened mission world and excludes mismatched telemet
   assert.match(section, /onOpenRecord=\{\(person, kind\)/)
   assert.match(section, /kind === 'crew'/)
   assert.match(section, /item.id === person.passengerId/)
+})
+
+test('bed portraits resolve exact crew/passenger links, prefer current contacts, and accept custom portraits', async () => {
+  const { covenantBedPortraitId } = await component('CovenantConsole.tsx', { './CovenantDispatch': { CovenantDispatch: () => null }, './CovenantPeople': { CovenantPeople: () => null }, './Quarters': quartersModule, './covenant': covenant, './covenantBridge': bridge, './portraitCatalog': catalog, './quarters': quarters, './localState': noNetwork })
+  const contacts = [
+    { id: 'contact-crew', name: 'Alex', crewId: 'shared-id', portraitId: 'portrait-maker-custom' },
+    { id: 'contact-passenger', name: 'Alex', passengerId: 'shared-id', portraitId: 'portrait-trauma-doctor' },
+    { id: 'contact-cleared', name: 'Alex', crewId: 'cleared-id' },
+    { id: 'contact-unknown', name: 'Alex', passengerId: 'unknown-id', portraitId: 'portrait-missing-custom' },
+    { id: 'unlinked', name: 'Alex', portraitId: 'portrait-command-red' },
+  ]
+  const crew = [{ id: 'shared-id', name: 'Alex', portraitId: 'portrait-command-red' }, { id: 'cleared-id', name: 'Alex', portraitId: 'portrait-command-red' }, { id: 'legacy-id', name: 'Alex', portraitId: 'portrait-command-red' }]
+  const passengers = [{ id: 'shared-id', name: 'Alex', portraitId: 'portrait-command-red' }, { id: 'unknown-id', name: 'Alex', portraitId: 'portrait-command-red' }, { id: 'legacy-id', name: 'Alex', portraitId: 'portrait-trauma-doctor' }, { id: 'no-photo', name: 'Alex' }]
+  const available = [...catalog.portraitOptions, { id: 'portrait-maker-custom', label: 'Captain-authored face' }]
+  const before = structuredClone({ contacts, crew, passengers, available })
+  const resolve = (kind, id) => covenantBedPortraitId({ kind, id }, contacts, crew, passengers, available)
+  assert.equal(resolve('crew', 'shared-id'), 'portrait-maker-custom', 'current contact image wins over old legacy image')
+  assert.equal(resolve('passenger', 'shared-id'), 'portrait-trauma-doctor', 'same ID in another owner namespace is a different person')
+  assert.equal(resolve('crew', 'cleared-id'), undefined, 'clearing a contact image must not restore its old legacy image')
+  assert.equal(resolve('passenger', 'unknown-id'), undefined, 'deleted custom image must not silently become a catalog face')
+  assert.equal(resolve('crew', 'legacy-id'), 'portrait-command-red')
+  assert.equal(resolve('passenger', 'legacy-id'), 'portrait-trauma-doctor')
+  assert.equal(resolve('passenger', 'no-photo'), undefined)
+  assert.equal(resolve('crew', 'no-photo'), undefined)
+  assert.equal(resolve('crew', 'unlinked'), undefined, 'a contact ID or matching name is not a crew identity link')
+  assert.equal(resolve('passenger', 'missing'), undefined)
+  assert.deepEqual({ contacts, crew, passengers, available }, before)
+})
+
+test('assigned bed cards show owner portraits in editable and read-only views without changing records', () => {
+  const assignedCrew = { kind: 'crew', id: 'shared-id' }, assignedPassenger = { kind: 'passenger', id: 'shared-id' }
+  const saved = state([
+    assignment('Crew berth', assignedCrew),
+    assignment('Medical berth', assignedPassenger, { designation: 'medical' }),
+    assignment('Archived berth', { kind: 'passenger', id: 'archived' }),
+    assignment('Another world berth', assignedCrew, { worldId: 'another-world' }),
+  ])
+  const crew = [{ id: 'shared-id', name: 'Alex Crew', clearance: 'Crew', employment: 'hired' }]
+  const passengers = [{ id: 'shared-id', name: 'Alex Patient', status: 'Prospect' }, { id: 'archived', name: 'Past Passenger', status: 'Delivered' }]
+  const before = structuredClone({ saved, crew, passengers })
+  for (const readOnly of [false, true]) {
+    const rendered = []
+    const html = renderToStaticMarkup(React.createElement(Quarters, {
+      worldId, state: saved, crew, passengers, readOnly, hosted: true,
+      setState: () => assert.fail('portrait display writes assignments'),
+      openPerson: () => assert.fail('portrait display opens records'),
+      renderOwnerPortrait: owner => { rendered.push(owner); return React.createElement('span', { 'data-owner-portrait': `${owner.kind}:${owner.id}` }, 'CUSTOM_PORTRAIT') },
+    }))
+    assert.deepEqual(rendered.map(owner => `${owner.kind}:${owner.id}`).sort(), ['crew:shared-id', 'passenger:archived', 'passenger:shared-id'])
+    for (const name of ['Alex Crew', 'Alex Patient', 'Past Passenger']) assert.match(html, new RegExp(`role="img" aria-label="Portrait of ${name}"`))
+    assert.match(html, /data-owner-portrait="crew:shared-id"/)
+    assert.match(html, /data-owner-portrait="passenger:shared-id"/)
+    assert.match(html, /no longer eligible for a new berth/)
+    assert.doesNotMatch(html, /Another world berth/)
+    assert.equal((html.match(/CUSTOM_PORTRAIT/g) || []).length, 3)
+    if (readOnly) {
+      assert.match(html, /disabled="">Edit bed/)
+      assert.match(html, /Read-only access/)
+    }
+    assert.deepEqual({ saved, crew, passengers }, before)
+  }
+})
+
+test('missing portraits use neutral initials, while missing profiles and unassigned beds never borrow a face', () => {
+  const saved = state([
+    assignment('No photo berth', { kind: 'crew', id: 'no-photo' }),
+    assignment('Missing owner berth', { kind: 'passenger', id: 'deleted-profile' }),
+    assignment('Empty berth'),
+  ])
+  const crew = [{ id: 'no-photo', name: 'No Photo', clearance: 'Candidate', employment: 'available' }, { id: 'focused-person', name: 'Focused Person', clearance: 'Crew', employment: 'hired' }]
+  const before = structuredClone(saved), rendered = []
+  const html = renderToStaticMarkup(React.createElement(Quarters, {
+    worldId, state: saved, crew, passengers: [], readOnly: true, hosted: true,
+    focusOwner: { kind: 'crew', id: 'focused-person' },
+    setState: () => assert.fail('fallback display writes assignments'),
+    renderOwnerPortrait: owner => { rendered.push(owner); return undefined },
+  }))
+  assert.deepEqual(rendered, [{ kind: 'crew', id: 'no-photo' }], 'only the actual assigned owner with an existing profile is rendered')
+  assert.match(html, /aria-label="No portrait available for No Photo"/)
+  assert.match(html, />NP</)
+  assert.match(html, /Missing profile \(deleted-profile\)/)
+  assert.match(html, /No owner assigned/)
+  assert.doesNotMatch(html, /Portrait of Focused Person|No portrait available for Focused Person|portrait-command-red/)
+  assert.equal((html.match(/role="img"/g) || []).length, 1)
+  assert.deepEqual(saved, before)
+  const noRenderer = renderToStaticMarkup(React.createElement(Quarters, { worldId, state: saved, crew, passengers: [], readOnly: true, hosted: true, setState: () => assert.fail('absent renderer writes') }))
+  assert.match(noRenderer, /aria-label="No portrait available for No Photo"/)
+})
+
+test('Covenant passes only validated owner images to its custom-aware renderer and never persists portrait presentation', async () => {
+  const current = covenant.createCovenantState()
+  current.people = [
+    { id: 'linked-crew', crewId: 'crew-ada', name: 'Ada', portraitId: 'portrait-maker-custom' },
+    { id: 'linked-passenger', passengerId: 'patient-ada', name: 'Ada', portraitId: 'deleted-custom' },
+  ]
+  const crew = [{ id: 'crew-ada', name: 'Ada', employment: 'hired', clearance: 'Crew', portraitId: 'portrait-command-red' }]
+  const passengers = [{ id: 'patient-ada', name: 'Ada', status: 'Prospect', portraitId: 'portrait-command-red' }]
+  const images = [], before = structuredClone({ current, crew, passengers })
+  const harness = await catalogHarness({ state: current, crew, passengers, readOnly: true, portraits: [...catalog.portraitOptions, { id: 'portrait-maker-custom', label: 'Custom Ada' }], portrait: id => { images.push(id); return React.createElement('span', { 'data-custom-portrait': id }) } })
+  const renderer = harness.quarters.props.renderOwnerPortrait
+  const image = renderer(crewOwner)
+  assert.equal(image.props['data-custom-portrait'], 'portrait-maker-custom')
+  assert.ok(renderer(patientOwner) == null)
+  assert.ok(renderer({ kind: 'crew', id: 'missing' }) == null)
+  assert.deepEqual(images, ['portrait-maker-custom'])
+  assert.deepEqual(harness.writes, [])
+  assert.deepEqual({ current, crew, passengers }, before)
 })

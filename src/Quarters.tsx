@@ -1,4 +1,4 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { localApi } from './localState'
 import {
   addQuartersSection, assignBedsToSection, bedAssignmentSignature, bedKey, buildQuartersRows, buildQuartersShips,
@@ -21,6 +21,7 @@ type QuartersProps = {
   focusOwner?: BedOwner
   preferredShipId?: string
   ownerAliases?: BedOwner[][]
+  renderOwnerPortrait?: (owner: BedOwner) => ReactNode
 }
 
 const ownerKey = (owner?: BedOwner) => owner ? `${owner.kind}:${owner.id}` : ''
@@ -74,6 +75,7 @@ function BedCard(props: {
   selected: boolean; select: (selected: boolean) => void
   selectionLocked: boolean; hasSelection: boolean; reportEditing: Dispatch<SetStateAction<string[]>>
   openPerson?: QuartersProps['openPerson']
+  renderOwnerPortrait?: QuartersProps['renderOwnerPortrait']
   focusOwner?: BedOwner
 }) {
   const { row } = props
@@ -93,6 +95,9 @@ function BedCard(props: {
   const [moveRequest, setMoveRequest] = useState<{ assignment: BedAssignment; previousBedId: string; previousBedLabel: string } | null>(null)
   const assigned = row.assignment?.owner
   const person = personFor(props.people, assigned)
+  // Display the saved owner, never the focused contact or an unsaved editor choice.
+  const ownerPortrait = assigned && person ? props.renderOwnerPortrait?.(assigned) : null
+  const ownerInitials = person?.name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('').toLocaleUpperCase() || '?'
   const eligible = props.ownerChoices.filter(item => item.eligible)
   if (person?.eligible && !eligible.some(item => ownerKey(item) === ownerKey(person))) eligible.push(person)
   const unresolved = Boolean(assigned && (!person || !person.eligible))
@@ -101,7 +106,10 @@ function BedCard(props: {
     <label className="quartersBedSelect"><input type="checkbox" aria-label={`Select ${row.label}`} checked={props.selected} disabled={props.readOnly || props.selectionLocked} onChange={event => props.select(event.target.checked)} />Select bed</label>
     <header><div><h4>{row.label}</h4><p>{row.bed.gridName || 'Ship grid'} · {row.bed.name || 'Unnamed bed'}</p></div><span className="quartersTag">{row.availability === 'detected' ? row.bed.functional ? 'Functional' : 'Not functional' : row.availability === 'not-seen' ? 'Not seen in last complete scan' : 'Presence unconfirmed'}</span></header>
     <p className="quartersNote">Designation: {row.assignment?.designation ? designationNames[row.assignment.designation] : 'Not designated'}</p>
-    <p className={unresolved ? 'quartersWarning' : 'quartersOwner'}>{assigned ? `${assigned.kind === 'crew' ? 'Crew' : 'Passenger'} · ${person?.name || `Missing profile (${assigned.id})`}${person && !person.eligible ? ' · no longer eligible for a new berth' : ''}` : 'No owner assigned'}</p>
+    <div className="quartersBedOwner">
+      {assigned && person && <span className={`quartersOwnerPortrait${ownerPortrait ? '' : ' quartersOwnerPortraitPlaceholder'}`} role="img" aria-label={ownerPortrait ? `Portrait of ${person.name}` : `No portrait available for ${person.name}`}>{ownerPortrait || <span aria-hidden="true">{ownerInitials}</span>}</span>}
+      <p className={unresolved ? 'quartersWarning' : 'quartersOwner'}>{assigned ? `${assigned.kind === 'crew' ? 'Crew' : 'Passenger'} · ${person?.name || `Missing profile (${assigned.id})`}${person && !person.eligible ? ' · no longer eligible for a new berth' : ''}` : 'No owner assigned'}</p>
+    </div>
     {row.relocated && <p className="quartersWarning">This bed moved from another ship. Its owner is preserved; choose a section on this ship.</p>}
     {row.availability !== 'detected' && <p className="quartersNote">{row.availability === 'not-seen' ? 'It may have been removed or moved outside the scanned ship. Its saved label and owner are kept.' : 'The latest scan is missing or incomplete. Absence is not proof that this bed was removed.'}</p>}
     {!editing && <div className="quartersActions"><button type="button" disabled={props.readOnly || props.hasSelection} onClick={() => { setLabel(row.assignment?.label || ''); setSectionId(row.sectionId || ''); setOwner(ownerKey(quartersDraftOwner(props.people, assigned, props.focusOwner))); setDesignation(row.assignment?.designation || ''); setEditBaseline(bedAssignmentSignature(row.assignment)); setEditError(''); setMoveRequest(null); setEditing(true) }}>Edit bed</button>{person && props.openPerson && <button type="button" onClick={() => props.openPerson?.(person.kind, person.id)}>Open {person.kind === 'crew' ? 'crew' : 'passenger'} record</button>}</div>}
@@ -213,7 +221,7 @@ export function Quarters(props: QuartersProps) {
   }
   const renderBeds = (sectionId?: string) => {
     const items = rows.filter(row => row.sectionId === sectionId)
-    return items.length ? <div className="quartersBeds">{items.map(row => <BedCard key={bedKey(props.worldId, row.bed.id)} row={row} worldId={props.worldId} readOnly={readOnly} sections={sections} people={people} ownerChoices={ownerChoices} save={save} findConflict={owner => quartersOwnerConflicts(props.state, props.worldId, owner, row.bed.id, props.ownerAliases)[0]} selectionLocked={editingBeds.length > 0} hasSelection={selectedIds.length > 0} reportEditing={setEditingBeds} selected={selectedIds.includes(row.bed.id)} select={selected => selectBed(row.bed.id, selected)} openPerson={props.openPerson} focusOwner={focusedChoice} />)}</div> : <p className="quartersNote">{sectionId ? 'No beds in this section. Edit a detected bed to place it here.' : 'All known beds are in a section.'}</p>
+    return items.length ? <div className="quartersBeds">{items.map(row => <BedCard key={bedKey(props.worldId, row.bed.id)} row={row} worldId={props.worldId} readOnly={readOnly} sections={sections} people={people} ownerChoices={ownerChoices} save={save} findConflict={owner => quartersOwnerConflicts(props.state, props.worldId, owner, row.bed.id, props.ownerAliases)[0]} selectionLocked={editingBeds.length > 0} hasSelection={selectedIds.length > 0} reportEditing={setEditingBeds} selected={selectedIds.includes(row.bed.id)} select={selected => selectBed(row.bed.id, selected)} openPerson={props.openPerson} renderOwnerPortrait={props.renderOwnerPortrait} focusOwner={focusedChoice} />)}</div> : <p className="quartersNote">{sectionId ? 'No beds in this section. Edit a detected bed to place it here.' : 'All known beds are in a section.'}</p>
   }
   return <section className="quartersPage" aria-label="Ship quarters">
     <header className="quartersPageHeading"><div><p className="quartersEyebrow">Ship accommodation</p><h2>Quarters</h2><p>Group detected beds into sections and assign a crew member or passenger to each berth.</p></div>{ship && <label>Ship<select value={ship.id} onChange={event => { setSelectedShip(event.target.value); setNotice(''); setNewSection('') }}>{ships.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}</header>

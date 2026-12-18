@@ -1,5 +1,9 @@
 # ShipOS local telemetry mod
 
+## Armada communications (mod 2026.12.18.1)
+
+This release adds `/shipos hail <grid-id> <message>` to in-game help. ShipOS beta.19 resolves the selected vessel's telemetry and Covenant mission through the existing local AI bridge. Update the Windows collector for queued-chat protection. This is ship-addressed display text and AI context, not NPC execution or autopilot. Existing `[ShipOS]` grid-name tagging and telemetry remain compatible.
+
 ## Named block damage alarms (mod 2026.12.17.5)
 
 The existing non-functional terminal-block count now includes up to 64 block names and string entity IDs per grid, sorted by ID. ShipOS displays these alongside the master alarm. Counts above the cap remain accurate and the app identifies names not included. Custom names are used where available, with a definition/name fallback; labels are limited to 160 characters and control characters are replaced with spaces.
@@ -26,7 +30,7 @@ Nearby grids now use Space Engineers' own per-block ownership relationship (`Own
 
 Each grid contact includes the IFF source and sampled block counts in telemetry for diagnosis. ShipOS inspects at most 1,024 evenly sampled block entities per grid and caches the result for the current packet. Unowned grids remain neutral. Names, antenna text, and manually assigned ShipOS factions never promote a contact to hostile automatically.
 
-Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.17.5`.
+Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.18.1`.
 
 ## ShipOS LCD commands (mod 2026.12.17.5)
 

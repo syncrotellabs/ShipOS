@@ -1,3 +1,13 @@
+# ShipOS 0.2.0-beta.19 — armada telemetry and communications
+
+Date: 2026-12-18. Update both ShipOS hosts and the Windows collector. Mod **2026.12.18.1** adds the hail command to in-game help; the existing fleet/chat protocol remains compatible.
+
+- Separate Fleet telemetry page reuses the star map, instruments, visibility tools, GPS corridors and range/ETA measurements. Tagged owned/friendly loaded grids have persistent, world-scoped last-known records; docked grids retain their own IDs. Missing reports are never treated as destruction.
+- Covenant's Your armada register adds callsigns, roles, task groups, colors, officers, assigned contacts and missions. Each vessel has an independent, editable multi-stop course. These private planning records share through opted-in mission sync; they do not steer ships or replace the flagship navigation LCD plan.
+- Local Comms window sends reviewed text into Space Engineers and offers selected-vessel AI discussion using current telemetry and saved missions. `/shipos hail <grid-id> <message>` selects that context in game. AI replies are drafts until explicitly sent from the web window. Game replies use brief technical language.
+- Chat delivery is session-bound, bounded, deduplicated and expires without offline replay. The updated collector waits for its reply slot to clear before accepting another message. Public access is unchanged; fleet records and comms are private. Hosted comms remain disabled; use the local host for game messages and Ollama.
+- Assigned bed cards display their owner's portrait, with initials when no valid portrait exists.
+
 # ShipOS 0.2.0-beta.18 Earth-diaspora contact dossiers
 
 - Authored 84 distinct names and fictional post-apocalyptic Earth-diaspora lives for the portrait contact catalog. Profiles include titles, origins, backgrounds, service/work histories, disciplinary records, custody/prison histories, qualifications, and current aims.

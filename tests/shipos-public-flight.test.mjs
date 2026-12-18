@@ -63,7 +63,7 @@ test('public HTTP feed is read-only, world-scoped, private-route denying and ind
   assert.doesNotMatch(JSON.stringify(payload), /PRIVATE_/)
   for (const route of ['/', '/?page=story', '/index.html', '/assets/index-fixture.js']) assert.equal((await fetch(base + route, { redirect: 'manual' })).status, 200, route)
   assert.equal((await fetch(base + '/assets/escape.js')).status, 403)
-  for (const route of ['/api/state', '/api/status', '/api/navigation', '/api/quarters/beds', '/api/telemetry/latest', '/api/telemetry/history', '/api/admin/backup', '/api/admin/relay-devices', '/api/ai/models']) assert.equal((await fetch(base + route)).status, 401, route)
+  for (const route of ['/api/state', '/api/status', '/api/fleet', '/api/admin/comms', '/api/navigation', '/api/quarters/beds', '/api/telemetry/latest', '/api/telemetry/history', '/api/admin/backup', '/api/admin/relay-devices', '/api/ai/models']) assert.equal((await fetch(base + route)).status, 401, route)
   for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
     assert.equal((await fetch(base + '/api/public/flight', { method, headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 405)
     assert.equal((await fetch(base + '/api/navigation', { method, headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 401)

@@ -20,7 +20,7 @@ namespace ShipOSLocalTelemetry
         private const string OutputFileName = "ShipOSLocalTelemetry.latest.json";
         private const string ChatRequestFileName = "ShipOSLocalTelemetry.chat-request.txt";
         private const string ChatReplyFileName = "ShipOSLocalTelemetry.chat-reply.txt";
-        private const string ModVersion = "2026.12.17.5";
+        private const string ModVersion = "2026.12.18.1";
         private const string FleetTag = "[ShipOS]";
         private const int MaxFleetGrids = 128;
         private const string WorldIdentityFile = "ShipOS.world-id.txt";

@@ -1,6 +1,26 @@
 # Covenant Space Flight Control
 
-Covenant is the captain's private charter-operations desk inside Mission Control. Its cheerful comic-book dispatch UI and Covie mascot are scoped to this workspace; the telemetry instruments remain unchanged. Covenant is a locally managed simulation, not a public marketplace of real players.
+Covenant is the commander's private armada-management and charter-operations desk. Its cheerful comic-book dispatch UI and Covie mascot are scoped to this workspace; the telemetry instruments remain unchanged. Covenant is a locally managed simulation, not a public marketplace of real players.
+
+## Your armada
+
+Name each loaded owned/friendly grid with `[ShipOS]` in its Info-tab grid name. Open **Fleet telemetry** for the technical fleet overview, or **Covenant → Your armada** for assignments. Select a row to inspect the vessel. Set its callsign, role (including drone, satellite, carrier or station), task group, color, officer in charge, contact assignments and mission. Save the vessel assignment explicitly. These records do not alter game ownership or move characters.
+
+The fleet cache remembers up to 512 grid IDs per world. The mod currently reports the nearest 128 eligible loaded grids; unloading, removing the tag, changing ownership or losing the connection leaves a clearly marked last-known record. Docking does not merge grid IDs. Splits or merges that create new game IDs are new assets, not automatic identity migrations. Grid system readings cover that grid only, not all docked grids. Unknown readings stay unknown.
+
+Each vessel can save up to 24 waypoints with a chosen cruise speed. Use known contacts or enter coordinates, reorder/remove stops, then save the vessel course. Routes originate at that vessel's last reported position. Positions are snapshots, not moving-target pursuit. ETA excludes acceleration, braking, hazards and docking. Per-vessel courses never replace the existing flagship navigation/LCD plan and do not invoke autopilot. Use the map's existing corridor and two-object measurement tools for travel lanes and distance/ETA arcs. Relative-motion tools require both reported velocity vectors.
+
+Contact assignments can include crew, passengers and patients. They are administrative associations, not physical occupancy. Use **Quarters & care** to select the appropriate ship and assign actual detected beds. The existing charter itinerary and contract-capacity workflow still belongs to the registered flagship; a satellite's mission note does not create passenger capacity or a contract.
+
+Armada assignments and courses are part of the private, revisioned mission-sync document. Both hosts must run this update before syncing them. A concurrent edit preserves your draft and requires reviewing the saved vessel before replacement. The public flight view does not expose this register.
+
+## Local communications
+
+Open **Comms** in the local ShipOS header, or **Signal vessel / AI** on a reporting vessel. **Ask onboard AI** uses this computer's configured Ollama, the selected grid's telemetry and its saved Covenant mission. It produces a draft, not an NPC reply or an executed order. **Use reply in composer** lets you review that draft; **Send to SE chat** explicitly transmits the composer text. Direct sends do not need Ollama. Enable in-game comms in Configuration and keep the Windows collector connected.
+
+Messages are printed as ShipOS in your single-player chat, with `TO <vessel>` for a selected recipient. They are not multiplayer antenna traffic and cannot execute slash commands. In game, `/shipos hail se-123 mission status` selects a vessel by grid ID; ordinary `/shipos <question>` continues to work. Replies use short technical language. Game text is limited to 600 input characters; AI replies to 280. The local window's link log contains ShipOS requests/replies and console sends, not all ordinary game chat.
+
+Queued messages expire after two minutes and are discarded on world/session changes. `Forwarded` means the reply was handed to the transport; `collector-accepted` is not proof it appeared on screen. Update the Windows collector for reply-slot backpressure when the game is paused. The existing mod understands the delivery envelope; updating its generated help adds the hail command to `/shipos help`. Hosted visitors and relay keys cannot send chat or access Ollama.
 
 ## First voyage
 
@@ -50,7 +70,7 @@ The public flight feed contains no Covenant profiles, bookings, rates, medical n
 
 ## Current boundaries
 
-- One registered vessel and one editable multi-stop itinerary per world ledger.
+- One registered charter flagship and charter itinerary per world ledger; the armada register holds independent vessel assignments and waypoint courses.
 - Fifteen pickup/transit/delivery templates across passenger, medical, freight, charter, assistance and specialist services. Specialized titles do not imply extra game mechanics.
 - ETA uses the existing constant cruise-speed estimate, plus declared stop dwell time where shown; no acceleration, braking, obstacles, docking or combat model.
 - No actual multi-user accounts, passenger movement, automatic payroll, deadline penalties, reputation economy, or automatic mission completion.

@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util'
 export const MISSION_RECORD_KEYS = Object.freeze([
   'shipos-mission', 'shipos-custom-contacts', 'shipos-crew-roster',
   'shipos-cargo-items', 'shipos-job-records', 'shipos-passenger-files',
-  'shipos-covenant', 'shipos-quarters', 'shipos-bank-entries', 'shipos-waves',
+  'shipos-covenant', 'shipos-armada', 'shipos-quarters', 'shipos-bank-entries', 'shipos-waves',
   'shipos-auto-wave-enabled', 'shipos-logs', 'shipos-contact-notes',
   'shipos-contact-images', 'shipos-generated-portraits', 'shipos-metagame-records',
   'shipos-location-records', 'shipos-directory-entities', 'shipos-ship-configurations',
@@ -21,7 +21,7 @@ export const MISSION_RECORD_KEYS = Object.freeze([
 // These records share references and settlement invariants. Concurrent changes
 // must be resolved as a whole, never spliced into an inconsistent crew/manifest.
 const linkedRecords = [
-  'shipos-covenant', 'shipos-crew-roster', 'shipos-passenger-files',
+  'shipos-covenant', 'shipos-armada', 'shipos-crew-roster', 'shipos-passenger-files',
   'shipos-quarters', 'shipos-bank-entries',
 ]
 const mergeGroups = [linkedRecords, ...MISSION_RECORD_KEYS.filter(key => !linkedRecords.includes(key)).map(key => [key])]

@@ -1115,6 +1115,124 @@
       }
     }
   },
+  "shipos-armada": {
+    "type": "object",
+    "fields": {
+      "vessels": {
+        "type": "array",
+        "item": {
+          "type": "object",
+          "fields": {
+            "id": {
+              "type": "string",
+              "optional": false
+            },
+            "worldId": {
+              "type": "string",
+              "optional": false
+            },
+            "callsign": {
+              "type": "string",
+              "optional": false
+            },
+            "role": {
+              "any": [
+                {
+                  "literal": "ship"
+                },
+                {
+                  "literal": "drone"
+                },
+                {
+                  "literal": "station"
+                },
+                {
+                  "literal": "satellite"
+                },
+                {
+                  "literal": "shuttle"
+                },
+                {
+                  "literal": "carrier"
+                },
+                {
+                  "literal": "support"
+                }
+              ],
+              "optional": false
+            },
+            "taskGroup": {
+              "type": "string",
+              "optional": false
+            },
+            "color": {
+              "type": "string",
+              "optional": false
+            },
+            "captainId": {
+              "type": "string",
+              "optional": false
+            },
+            "contactIds": {
+              "type": "array",
+              "item": {
+                "type": "string"
+              },
+              "optional": false
+            },
+            "mission": {
+              "type": "string",
+              "optional": false
+            },
+            "course": {
+              "type": "object",
+              "fields": {
+                "waypoints": {
+                  "type": "array",
+                  "item": {
+                    "type": "object",
+                    "fields": {
+                      "id": {
+                        "type": "string",
+                        "optional": false
+                      },
+                      "name": {
+                        "type": "string",
+                        "optional": false
+                      },
+                      "x": {
+                        "type": "number",
+                        "optional": false
+                      },
+                      "y": {
+                        "type": "number",
+                        "optional": false
+                      },
+                      "z": {
+                        "type": "number",
+                        "optional": false
+                      }
+                    }
+                  },
+                  "optional": false
+                },
+                "cruiseSpeed": {
+                  "type": "number",
+                  "optional": false
+                },
+                "updatedAt": {
+                  "type": "string",
+                  "optional": false
+                }
+              },
+              "optional": true
+            }
+          }
+        },
+        "optional": false
+      }
+    }
+  },
   "shipos-quarters": {
     "type": "object",
     "fields": {

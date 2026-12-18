@@ -46,3 +46,6 @@ Save the world after game-side changes. An unconfirmed credit result blocks furt
 From this clone: `pnpm install`, `pnpm build`, then `pnpm start`. Update the collector on the gaming PC and reinstall the bundled mod while the game is closed, then reload the world. Existing bridge keys remain valid; no new key is needed just to upgrade. Installer packaging includes the new module, but no new signed/public installer is implied by this source change.
 
 Only the local host administrator can request game actions; paired screens and the hosted website cannot. Requests are bounded, short-lived, tied to the active world/session/collector, and separately approved by the local game player. The hosted relay has no command backchannel. Receipts are stored in the local helper database and the mod's world storage. Existing mission/personnel records and the `?page=story` URL remain compatible.
+# Armada release
+
+ShipOS beta.19 adds **Fleet telemetry**, **Covenant → Your armada**, and local **Comms**. Mod **2026.12.18.1** updates `/shipos help` with vessel-context hails. Update the Windows collector for queued-chat protection; fleet reporting still uses the existing `[ShipOS]` grid-name tag. See [Covenant](COVENANT.md) for planning and communications boundaries.

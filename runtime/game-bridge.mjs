@@ -97,7 +97,12 @@ export async function runGameBridge(config, options = {}) {
       if (telemetrySource && telemetryFingerprint !== sentTelemetry) body.telemetry = JSON.parse(telemetrySource)
       if (chatSource) body.chatRequest = parseEnvelope(chatSource)
       if (crewSource) body.crewResult = parseEnvelope(crewSource)
-      if (acknowledgedReply) body.ackReplyId = acknowledgedReply
+      const waitingReply = await readBounded(chatReplyFile, 16000)
+      const waitingEnvelope = waitingReply ? parseEnvelope(waitingReply) : null
+      const expiredReply = waitingEnvelope && Date.parse(waitingEnvelope.expires) < Date.now()
+      // Do not acknowledge a slot as available while a paused game has not read it.
+      if (acknowledgedReply && (!waitingReply || expiredReply)) body.ackReplyId = acknowledgedReply
+      if (expiredReply && waitingEnvelope.reply === acknowledgedReply) await removeIfPresent(chatReplyFile)
       const response = await request(config.url, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${config.token}`, 'Content-Type': 'application/json', 'X-ShipOS-Bridge': 'v1' },
@@ -119,7 +124,7 @@ export async function runGameBridge(config, options = {}) {
         await rename(filename + '.tmp', filename)
       }
       if (acknowledgedReply && !result.reply) acknowledgedReply = ''
-      if (result.reply) {
+      if (result.reply && result.reply.reply !== acknowledgedReply && (!waitingReply || expiredReply)) {
         await writeReply(chatReplyFile, result.reply)
         acknowledgedReply = result.reply.reply
       }

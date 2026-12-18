@@ -29,7 +29,7 @@ async function build() {
   run(process.execPath, ['scripts/collect-licenses.mjs'])
   await cp(path.join(root, 'dist'), path.join(stage, 'dist'), { recursive: true })
   await mkdir(path.join(stage, 'runtime'))
-  for (const name of ['server.mjs', 'game-bridge.mjs', 'crew-commands.mjs', 'npc-deployment.mjs', 'navigation.mjs', 'quarters.mjs', 'covenant-domain.mjs', 'mission-sync.mjs', 'mission-relay.mjs', 'command-reference.mjs', 'command-reference.json', 'validate.mjs', 'state-schema.json', 'helper.ps1', 'configure-saves.ps1']) await cp(path.join(root, 'runtime', name), path.join(stage, 'runtime', name))
+  for (const name of ['server.mjs', 'game-bridge.mjs', 'crew-commands.mjs', 'npc-deployment.mjs', 'navigation.mjs', 'quarters.mjs', 'covenant-domain.mjs', 'armada.mjs', 'comms.mjs', 'mission-sync.mjs', 'mission-relay.mjs', 'command-reference.mjs', 'command-reference.json', 'validate.mjs', 'state-schema.json', 'helper.ps1', 'configure-saves.ps1']) await cp(path.join(root, 'runtime', name), path.join(stage, 'runtime', name))
   await writeFile(path.join(stage, 'runtime/node.exe'), node)
   for (const name of ['LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'REQUIREMENTS.md', 'PRIVACY.md', 'SECURITY.md', 'SUPPORT.md']) await cp(path.join(root, name), path.join(stage, name))
   await cp(path.join(root, 'installer/README-FIRST.html'), path.join(stage, 'README-FIRST.html'))

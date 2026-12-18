@@ -9,6 +9,7 @@ namespace ShipOSLocalTelemetry
             "ShipOS commands:",
             "/shipos help - Show this list; no AI needed.",
             "/shipos status - Ask AI for a telemetry report.",
+            "/shipos hail <grid-id> <message> - Ship-context AI: hail se-123 mission status.",
             "/shipos nav - Show destination and cruise ETA; no AI.",
             "/shipos <message> - Talk to AI; @ShipOS <message> also works.",
             "/shipos crew - Crew approval guidance.",

@@ -80,7 +80,8 @@ export function HostedApp() {
   const [ready, setReady] = useState<HostedReady | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState<HostedStatus | null>(null)
-  const [page, setPage] = useState<'telemetry' | 'story'>(() => new URLSearchParams(location.search).get('page') === 'story' ? 'story' : 'telemetry')
+  const [page, setPage] = useState<'telemetry' | 'story' | 'fleet'>(() => { const page = new URLSearchParams(location.search).get('page'); return page === 'story' || page === 'fleet' ? page : 'telemetry' })
+  useEffect(() => { const url = new URL(location.href); url.searchParams.set('page', page); history.replaceState({}, '', url) }, [page])
   useEffect(() => {
     let cancelled = false
     let timer: number | undefined
@@ -109,11 +110,11 @@ export function HostedApp() {
       ? `Map showing last known telemetry · ${new Date(status?.telemetry.receivedAt || status!.telemetry.stamp!).toLocaleString()}`
       : ready?.session.role === 'admin' ? 'Waiting for the first gaming PC relay packet' : 'No telemetry snapshot has been received yet'
   return <>
-    <header className="betaHeader"><a href="/" className="betaBrand" aria-label="ShipOS home">SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>HOSTED BETA · v{appVersion}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Mission control</button></nav>{ready && <div className="betaHeaderDownloads"><InstallerDownload /><a className="betaModDownload" href={modDownload} download>Mod ZIP ↓</a></div>}<span className={`betaConnection ${status?.telemetry.connected ? 'live' : hasTelemetrySnapshot ? 'snapshot' : ''}`}>{telemetryStatusLabel}</span></header>
+    <header className="betaHeader"><a href="/" className="betaBrand" aria-label="ShipOS home">SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>HOSTED BETA · v{appVersion}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'fleet' ? 'page' : undefined} onClick={() => setPage('fleet')}>Fleet telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Covenant</button></nav>{ready && <div className="betaHeaderDownloads"><InstallerDownload /><a className="betaModDownload" href={modDownload} download>Mod ZIP ↓</a></div>}<span className={`betaConnection ${status?.telemetry.connected ? 'live' : hasTelemetrySnapshot ? 'snapshot' : ''}`}>{telemetryStatusLabel}</span></header>
     {ready ? <>
       <div className="betaStatus"><span>{status?.worldName || ready.world.name}</span><span>{telemetryDetail}</span>{page === 'story' && <span>{status?.missionSync?.enabled ? 'Private world records · check host for sync status' : 'Hosted-only private records'}</span>}</div>
       {page === 'story' && <MissionStart viewer={readOnly} />}
-      <ShipOSPage readOnly={readOnly} worldId={ready.world.worldId} telemetrySource="hosted" telemetryLive={Boolean(status?.telemetry.connected)} experience={page === 'telemetry' ? 'navigation' : 'console'} configuration={<HostedAccess session={ready.session} status={status} worldId={ready.world.worldId} />} />
+      <ShipOSPage readOnly={readOnly} worldId={ready.world.worldId} telemetrySource="hosted" telemetryLive={Boolean(status?.telemetry.connected)} experience={page === 'telemetry' ? 'navigation' : page === 'fleet' ? 'fleet' : 'console'} configuration={<HostedAccess session={ready.session} status={status} worldId={ready.world.worldId} />} />
     </> : <section className="betaMission"><h1>{error ? 'ShipOS could not open' : 'Checking your Echoboard account…'}</h1><p>{error || 'WordPress is confirming your session.'}</p>{error && <><a className="betaPrimary" href="/auth/start">Try WordPress again</a> <a href="https://echoboardhq.com/">Return to Echoboard HQ</a></>}</section>}
     <footer className="betaFooter">Free &amp; open source · MIT · Echoboard HQ WordPress access · Hosted records</footer>
     <BetaNotice />

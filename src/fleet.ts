@@ -28,7 +28,7 @@ export function fleetLabel(grid: TaggedGridTelemetry) {
 }
 
 export function focusedTelemetry(packet: TelemetryPacket | null, grid: TaggedGridTelemetry | undefined): TelemetryPacket | null {
-  if (!packet || !grid) return packet
+  if (!grid) return packet
   // Deliberately do NOT spread the player packet: missing grid readings must stay unknown.
-  return { ...grid, source: packet.source, worldId: packet.worldId, modVersion: packet.modVersion, stamp: packet.stamp, packetId: `${packet.packetId || packet.stamp}:${grid.id}` }
+  return { ...grid, source: packet?.source, worldId: packet?.worldId, modVersion: packet?.modVersion, stamp: grid.stamp || packet?.stamp, packetId: `${grid.stamp || packet?.packetId || packet?.stamp}:${grid.id}` }
 }

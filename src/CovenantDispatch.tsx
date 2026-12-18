@@ -11,10 +11,10 @@ import {
 } from './covenant'
 import './covenant.css'
 
-export type CovenantTab = 'dispatch' | 'vessel' | 'itinerary' | 'manifest' | 'people' | 'quarters'
+export type CovenantTab = 'dispatch' | 'vessel' | 'itinerary' | 'manifest' | 'people' | 'quarters' | 'armada'
 type Tab = CovenantTab
 type MapContact = { id: string; name: string; x: number; y: number; z: number; kind?: string }
-const tabs: [Tab, string][] = [['dispatch', 'Dispatch'], ['vessel', 'Vessel & services'], ['itinerary', 'Itinerary'], ['manifest', 'Voyage manifest'], ['people', 'People & hiring'], ['quarters', 'Quarters & care']]
+const tabs: [Tab, string][] = [['armada', 'Your armada'], ['dispatch', 'Dispatch'], ['vessel', 'Flagship & services'], ['itinerary', 'Itinerary'], ['manifest', 'Voyage manifest'], ['people', 'People & hiring'], ['quarters', 'Quarters & care']]
 const services: Record<CovenantService, string> = { passenger: 'Passenger transport', medical: 'Medical transfers', freight: 'Freight & couriers', charter: 'Private charters', assistance: 'Rescue & assistance', specialist: 'Specialist work' }
 const statusNames: Record<CovenantContract['status'], string> = { offered: 'Available request', accepted: 'Awaiting pickup', aboard: 'Aboard / in transit', completed: 'Completed', cancelled: 'Cancelled', declined: 'Declined' }
 const activeContract = (contract: CovenantContract) => contract.status === 'accepted' || contract.status === 'aboard'
@@ -36,6 +36,7 @@ export type CovenantDispatchProps = {
   beds: (CovenantBed & { label?: string })[]
   people: ReactNode
   quarters?: ReactNode
+  armada?: ReactNode
   tab?: CovenantTab
   onTabChange?: (tab: CovenantTab) => void
   onNavigate: (stop: CovenantStop) => void
@@ -144,7 +145,7 @@ export function CovenantDispatch(props: CovenantDispatchProps) {
   </div>
 
   return <section className="covenant" aria-label="Covenant Space Flight Control">
-    <header className="covenantHero"><div className="covenantHeroCopy"><span className="covenantEyebrow">Covenant Space Flight Control · operator console</span><div className="covenantHeroBrand"><h2>Your ship. A worthwhile journey.</h2><span className={`covenantStatus ${state.vessel?.available ? 'isAvailable' : ''}`}>{state.vessel?.available ? 'Available for work' : state.vessel ? 'Off duty' : 'Registration pending'}</span></div><p>File your route, find work along the way, and bring the right people aboard.</p><p className="covenantQuote">“{active.length ? 'Bookings filed. Clipboard secured. Please also secure the passengers.' : offers.length ? 'The requests are in, Captain. The paperwork is almost taller than me.' : 'You fly the ship. I make the clipboard look important.'}” <span>— Covie, dispatch</span></p></div><Covie className="covenantCovie" /></header>
+    <header className="covenantHero"><div className="covenantHeroCopy"><span className="covenantEyebrow">Covenant Space Flight Control · armada command</span><div className="covenantHeroBrand"><h2>Your armada. A whole lot of possibility.</h2><span className={`covenantStatus ${state.vessel?.available ? 'isAvailable' : ''}`}>{state.vessel?.available ? 'Flagship available for work' : state.vessel ? 'Flagship off duty' : 'Flagship registration pending'}</span></div><p>Your friendly neighborhood armada manager. You command the ships; we keep the people, plans, and paperwork together.</p><p className="covenantQuote">“{active.length ? 'Bookings filed. Clipboard secured. Please also secure the passengers.' : offers.length ? 'The requests are in, Commander. The paperwork is almost taller than me.' : 'You run the armada. I have a very important clipboard.'}” <span>— Covie, dispatch</span></p></div><Covie className="covenantCovie" /></header>
     <nav className="covenantTabs" aria-label="Covenant sections">{tabs.map(([id, label]) => <button type="button" key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); setConfirmation(null) }}>{label}{id === 'manifest' && active.length > 0 ? ` · ${active.length}` : ''}</button>)}</nav>
     {readOnly && <p className="covenantNotice">Read-only operator view. Registration, bookings, navigation, and payments cannot be changed.</p>}
     {notice && <div role={notice.error ? 'alert' : 'status'} className={`covenantNotice ${notice.error ? 'isError' : ''}`}>{notice.message}</div>}
@@ -179,6 +180,7 @@ export function CovenantDispatch(props: CovenantDispatchProps) {
 
     {tab === 'manifest' && <div className="covenantStack"><div className="covenantHeading"><div><h3>Voyage manifest</h3><p className="covenantMuted">Confirm pickups and deliveries yourself. Nothing here spawns NPCs, flies the ship, or transfers game credits.</p></div><button type="button" onClick={() => setTab('dispatch')}>Find more work</button></div><div className="covenantManifest">{active.map(renderContract)}</div>{!active.length && <div className="covenantEmpty"><h3>No active bookings</h3><p>Accept a request from dispatch to reserve berths or cargo space for its route legs.</p><button type="button" onClick={() => setTab('dispatch')}>Open dispatch board</button></div>}{closed.length > 0 && <details className="covenantManifestHistory"><summary>Completed and cancelled bookings · {closed.length}</summary><div className="covenantManifest">{[...closed].reverse().map(renderContract)}</div></details>}</div>}
     {tab === 'people' && <div className="covenantPeopleSlot">{props.people}</div>}
+    {tab === 'armada' && <div>{props.armada || <p>Open Fleet telemetry to register your tagged vessels.</p>}</div>}
     {tab === 'quarters' && <div className="covenantQuartersSlot">{props.quarters}</div>}
     <details className="covenantDisclosure"><summary>How Covenant connects to ShipOS and the game</summary><p>Covenant is a private, captain-managed dispatch simulation. Generated requests and people are fictional local records, not actual network users or detected NPCs. Existing contacts, assignments, and voyage histories are retained. Bed capacity uses your ship’s telemetry and Quarters designations. Boarding and delivery require your confirmation; settlement changes the ShipOS ledger only. NPC deployment remains a separate, confirmed AiEnabled action. A profile’s qualifications do not grant in-game abilities.</p></details>
   </section>

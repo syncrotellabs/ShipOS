@@ -6,6 +6,7 @@
 #root .shipOsFullPage .covenant .quartersBed { background: #fffdf5; }
 #root .shipOsFullPage .covenant :is(.quartersOverview, .quartersBulk) { border: 2px solid var(--cv-ink); background: var(--cv-mint); color: var(--cv-ink); }
 #root .shipOsFullPage .covenant :is(.quartersOverview b, .quartersOwner, .quartersBedDetails dd) { color: var(--cv-ink); }
+#root .shipOsFullPage .covenant .quartersOwnerPortrait { border-color: var(--cv-ink); background: var(--cv-mint); color: var(--cv-ink); box-shadow: 2px 2px 0 var(--cv-ink); }
 #root .shipOsFullPage .covenant :is(.quartersNote, .quartersEyebrow, .quartersBedDetails, .quartersBed > header p, .quartersSectionHeading h3 span, .quartersOverview p) { color: #425c54; }
 #root .shipOsFullPage .covenant .quartersTag { background: #d1edce; color: #26452f; border: 1px solid var(--cv-ink); }
 #root .shipOsFullPage .covenant .quartersBedUnconfirmed { border-style: dashed; }
