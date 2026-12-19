@@ -20,7 +20,7 @@ namespace ShipOSLocalTelemetry
         private const string OutputFileName = "ShipOSLocalTelemetry.latest.json";
         private const string ChatRequestFileName = "ShipOSLocalTelemetry.chat-request.txt";
         private const string ChatReplyFileName = "ShipOSLocalTelemetry.chat-reply.txt";
-        private const string ModVersion = "2026.12.18.1";
+        private const string ModVersion = "2026.12.19.1";
         private const string FleetTag = "[ShipOS]";
         private const int MaxFleetGrids = 128;
         private const string WorldIdentityFile = "ShipOS.world-id.txt";
@@ -54,6 +54,7 @@ namespace ShipOSLocalTelemetry
         private string _cachedContactsJson = "[]";
         private readonly List<IHitInfo> _terrainHits = new List<IHitInfo>(12);
         private readonly HashSet<IMyEntity> _fleetCandidates = new HashSet<IMyEntity>();
+        private readonly Dictionary<long, List<IMyTerminalBlock>> _fleetAntennaCandidates = new Dictionary<long, List<IMyTerminalBlock>>();
         private readonly List<IMyTextPanel> _shipOsTextPanels = new List<IMyTextPanel>();
         private readonly HashSet<long> _updatedTextPanelIds = new HashSet<long>();
         private readonly Dictionary<long, GridRelationshipScan> _relationshipCache = new Dictionary<long, GridRelationshipScan>();
@@ -80,6 +81,8 @@ namespace ShipOSLocalTelemetry
         protected override void UnloadData()
         {
             ResetBedScan();
+            _fleetCandidates.Clear();
+            _fleetAntennaCandidates.Clear();
             CloseCrewApi();
             if (_chatSubscribed && MyAPIGateway.Utilities != null)
                 MyAPIGateway.Utilities.MessageEnteredSender -= OnMessageEntered;
@@ -375,18 +378,30 @@ namespace ShipOSLocalTelemetry
             if (_sequence == 1 || _sequence % ContactScanPacketInterval == 0)
             {
                 _fleetCandidates.Clear();
+                _fleetAntennaCandidates.Clear();
                 if (MyAPIGateway.Entities != null)
                     MyAPIGateway.Entities.GetEntities(_fleetCandidates, entity => entity is IMyCubeGrid);
+                foreach (IMyEntity entity in _fleetCandidates)
+                {
+                    IMyCubeGrid grid = entity as IMyCubeGrid;
+                    if (grid != null && !grid.Closed && !grid.MarkedForClose)
+                        _fleetAntennaCandidates[grid.EntityId] = ShipOSFleetIdentity.Discover(grid);
+                }
             }
             List<IMyCubeGrid> eligible = new List<IMyCubeGrid>();
+            Dictionary<long, string> fleetNames = new Dictionary<long, string>();
             foreach (IMyEntity entity in _fleetCandidates)
             {
                 IMyCubeGrid grid = entity as IMyCubeGrid;
                 if (grid == null || grid.Closed || grid.MarkedForClose) continue;
-                if (string.IsNullOrEmpty(grid.CustomName) || grid.CustomName.IndexOf(FleetTag, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                List<IMyTerminalBlock> antennas;
+                _fleetAntennaCandidates.TryGetValue(grid.EntityId, out antennas);
+                string fleetName = ShipOSFleetIdentity.Read(grid, antennas);
+                if (fleetName == null) continue;
                 string relationship = GridRelationship(grid);
                 if (relationship != "owned" && relationship != "friendly") continue;
                 eligible.Add(grid);
+                fleetNames[grid.EntityId] = fleetName;
             }
             eligible.Sort((a, b) => {
                 int distance = Vector3D.DistanceSquared(a.GetPosition(), origin).CompareTo(Vector3D.DistanceSquared(b.GetPosition(), origin));
@@ -403,8 +418,8 @@ namespace ShipOSLocalTelemetry
                 if (i > 0) packet.Append(',');
                 packet.Append('{');
                 AppendString(packet, "id", "se-" + grid.EntityId.ToString(CultureInfo.InvariantCulture), false);
-                AppendString(packet, "name", grid.CustomName, true);
-                AppendString(packet, "ship", grid.CustomName, true);
+                AppendString(packet, "name", fleetNames[grid.EntityId], true);
+                AppendString(packet, "ship", fleetNames[grid.EntityId], true);
                 AppendString(packet, "grid", grid.CustomName, true);
                 AppendString(packet, "tag", FleetTag, true);
                 AppendString(packet, "relationship", GridRelationship(grid), true);

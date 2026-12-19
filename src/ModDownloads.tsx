@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
-export const modVersion = '2026.12.18.1'
-export const appVersion = '0.2.0-beta.19'
+export const modVersion = '2026.12.19.1'
+export const appVersion = '0.2.0-beta.20'
 export const modDownload = `/shipos/addons/ShipOSLocalTelemetry-${modVersion}.zip`
 export const installerDownload = `/shipos/downloads/ShipOS-${appVersion}-Setup.exe`
 let installerAvailable: Promise<boolean> | undefined

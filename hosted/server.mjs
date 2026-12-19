@@ -309,7 +309,7 @@ export async function createHostedShipOsServer(options = {}) {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
           const missionWorldId = activeMissionWorld()
-          return json(res, 200, { version: '0.2.0-beta.19', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          return json(res, 200, { version: '0.2.0-beta.20', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()

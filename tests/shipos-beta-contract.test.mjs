@@ -178,7 +178,7 @@ test('the local world mod provides an addressed, local-only ShipOS chat bridge',
 test('the local world mod drives tagged LCD panels from Custom Data commands', async () => {
   const mod = await read('../public/shipos/addons/shipos-local-telemetry-mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSLocalTelemetrySession.cs')
   const readme = await read('../public/shipos/addons/shipos-local-telemetry-mod/README.md')
-  assert.match(mod, /ModVersion = "2026\.12\.18\.1"/)
+  assert.match(mod, /ModVersion = "2026\.12\.19\.1"/)
   assert.match(mod, /GetBlocksOfType<IMyTextPanel>/)
   assert.match(mod, /panel\.CustomName\.IndexOf\(FleetTag, StringComparison\.OrdinalIgnoreCase\)/)
   assert.match(mod, /FirstCommandLine\(panel\.CustomData\)/)

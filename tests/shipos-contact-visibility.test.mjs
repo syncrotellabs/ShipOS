@@ -51,6 +51,18 @@ test('ShipOS enlarges map labels while preserving zoom scaling', async () => {
   assert.match(source, /baseLabelScale = \{ x: scaledWidth, y: scaledHeight \}/)
 })
 
+test('GPS visibility takes precedence over a friendly or owned GPS designation', async () => {
+  const source = await readFile(new URL('../src/ShipOSPage.tsx', import.meta.url), 'utf8')
+  const ast = ts.createSourceFile('ShipOSPage.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const fn = ast.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === 'contactVisibleByFilters')
+  const code = ts.transpileModule(fn.getText(ast), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const visible = new Function('contactAlwaysVisible', code + '; return contactVisibleByFilters;')(() => true)
+  assert.equal(visible({ kind: 'gps' }, { classes: { gpsWaypoints: false } }), false)
+  assert.equal(visible({ kind: 'gps' }, { classes: { gpsWaypoints: true } }), true)
+  assert.equal(visible({ kind: 'ship' }, { classes: { gpsWaypoints: false } }), true)
+  assert.match(source, /if \(contact.kind === 'gps' && !normalizedContactFilters.classes.gpsWaypoints\) return false/)
+})
+
 test('ShipOS toggles non-player grid labels while preserving per-contact pins and color overrides', async () => {
   const source = await readFile(new URL('../src/ShipOSPage.tsx', import.meta.url), 'utf8')
 

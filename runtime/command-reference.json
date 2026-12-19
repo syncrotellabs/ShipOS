@@ -28,21 +28,24 @@
       "commands": [
         { "command": "navigation", "aliases": ["location"], "description": "First line of Custom Data on an LCD named with [SHIPOS]. Shows the shared destination, current-to-target coordinates, distance and cruise ETA. With no flight path, shows XYZ to two decimal places. Existing location panels switch automatically.", "requires": "Updated mod and collector (or same-PC host) for navigation. No AI or programmable block needed." },
         { "command": "coordinates", "aliases": [], "description": "Keep a [SHIPOS] LCD on XYZ coordinates even while a flight path is active.", "requires": "Updated mod only." },
-        { "command": "[SHIPOS] in a grid name", "aliases": [], "description": "Add this case-insensitive tag to the grid name in the Info tab to opt it into Fleet telemetry and the Focus selector. Each grid/subgrid needs its own tag. Covenant > Your armada manages its callsign, role, people and mission. Fleet courses are per-vessel plans, separate from the flagship navigation LCD.", "requires": "Loaded grid with owned/friendly major owners. A block or antenna name does not opt in a grid." }
+        { "command": "[SHIPOS] in a grid or antenna name", "aliases": [], "description": "Add this case-insensitive tag to the grid name in the Info tab, or to a radio/laser antenna block's CustomName on that same grid, to opt it into Fleet telemetry and the Focus selector. Each physical grid/subgrid needs its own tag. A meaningful tagged grid name takes priority. For a generic Subgrid name, a same-grid radio antenna supplies its HUD display text when available, otherwise its block name; a laser antenna uses its block name. Tagged antennas are preferred, but an already-tagged grid can use an untagged antenna's label. Covenant > Your armada manages its callsign, role, people and mission. Fleet courses remain separate from the flagship navigation LCD.", "requires": "Updated mod and a loaded grid with owned/friendly major owners. The tag belongs in the antenna block name, not only its HUD text. Other block names do not opt in a grid." }
       ]
     },
     {
       "id": "keyboard",
       "title": "Web-app keyboard shortcuts",
-      "note": "Use these while the ShipOS browser page has focus. Numpad shortcuts do not run while typing in a form; use the number pad, not the top number row.",
+      "note": "Use these while the ShipOS browser page has focus. Numpad shortcuts do not run while typing in a form; use the number pad, not the top number row. Map pan/zoom keys require the map itself to have keyboard focus and are unavailable in Forward view.",
       "commands": [
-        { "command": "~ / `", "aliases": [], "description": "Toggle the AI terminal.", "requires": "Local ShipOS app only; Ollama is needed to send a message." },
-        { "command": "Esc", "aliases": [], "description": "Close the AI terminal or an open contact/personnel modal.", "requires": "The relevant terminal or modal must be open." },
+        { "command": "~ / `", "aliases": [], "description": "Toggle the AI terminal when not typing in a form or using a contact/personnel modal.", "requires": "Local ShipOS app only; Ollama is needed to send a message." },
+        { "command": "Esc", "aliases": [], "description": "Close the AI terminal, Comms window, or an open contact/personnel modal.", "requires": "The relevant terminal, window, or modal must be open." },
         { "command": "Numpad 9", "aliases": [], "description": "Toggle asteroid visibility.", "requires": "ShipOS page focused." },
         { "command": "Numpad 8", "aliases": [], "description": "Toggle neutral contacts.", "requires": "ShipOS page focused." },
         { "command": "Numpad 7", "aliases": [], "description": "Toggle hostile contacts.", "requires": "ShipOS page focused." },
         { "command": "Numpad 6", "aliases": [], "description": "Toggle GPS points (crosshair markers).", "requires": "ShipOS page focused." },
-        { "command": "Numpad 5", "aliases": [], "description": "Toggle non-player grid labels. Owned/friendly labels and contacts with a pinned label stay on.", "requires": "ShipOS page focused. Pin individual labels in the contact modal." }
+        { "command": "Numpad 5", "aliases": [], "description": "Toggle non-player grid labels. Owned/friendly labels and contacts with a pinned label stay on.", "requires": "ShipOS page focused. Pin individual labels in the contact modal." },
+        { "command": "Arrow keys", "aliases": [], "description": "Pan the star map.", "requires": "Map keyboard focus; overhead view only." },
+        { "command": "+ / = and - / _", "aliases": [], "description": "Zoom the star map in and out.", "requires": "Map keyboard focus; overhead view only." },
+        { "command": "Enter / Shift+Enter", "aliases": [], "description": "Send the AI terminal message with Enter; insert a newline with Shift+Enter. Comms uses its explicit Send button.", "requires": "Local AI terminal message field focused; configured Ollama to send." }
       ]
     }
   ]

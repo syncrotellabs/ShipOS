@@ -16,6 +16,7 @@ import { friendlyFleet, focusedTelemetry, fleetLabel, playerTrailPacket } from '
 import { ArmadaPanel } from './ArmadaPanel'
 import { armadaDistance, armadaEta, armadaRecord, fleetIsLive, putArmadaRecord, type ArmadaState } from './armada'
 import { useFleetTelemetry } from './useFleetTelemetry'
+import { createGpsClusterLayer, type GpsMapMarker } from './gpsClusters'
 import { blockDamageReport, type NonFunctionalBlock } from './damage'
 import { useAlarmAudio } from './useAlarmAudio'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type Dispatch, type FormEvent, type SetStateAction, type ReactNode } from 'react'
@@ -3670,6 +3671,7 @@ function contactAlwaysVisible(contact: ShipContact) {
 }
 
 function contactVisibleByFilters(contact: ShipContact, filters: ContactFilterState) {
+  if (contact.kind === 'gps' && !filters.classes.gpsWaypoints) return false
   if (contactAlwaysVisible(contact)) return true
   const factionId = contactFactionFilterId(contact)
   return filters.classes[contactClassFilterId(contact)]
@@ -4479,7 +4481,7 @@ function createContactDotMarker(color: string, selected = false) {
   return sprite
 }
 
-function createGpsCrosshairMarker(color: string, selected = false) {
+function createGpsCrosshairMarker(color: string, selected = false, count?: number) {
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')
   canvas.width = 128
@@ -4511,6 +4513,14 @@ function createGpsCrosshairMarker(color: string, selected = false) {
     context.beginPath()
     context.arc(center, center, selected ? 30 : 27, 0, Math.PI * 2)
     context.stroke()
+    if (count !== undefined) {
+      context.fillStyle = '#04110b'
+      context.beginPath(); context.arc(center, center, 25, 0, Math.PI * 2); context.fill()
+      context.fillStyle = '#e6fff1'
+      context.font = `bold ${count > 99 ? 21 : 28}px sans-serif`
+      context.textAlign = 'center'; context.textBaseline = 'middle'
+      context.fillText(String(count), center, center + 1)
+    }
   }
   const texture = new THREE.CanvasTexture(canvas)
   texture.colorSpace = THREE.SRGBColorSpace
@@ -4523,7 +4533,7 @@ function createGpsCrosshairMarker(color: string, selected = false) {
     transparent: true,
   })
   const sprite = new THREE.Sprite(material)
-  const size = selected ? 0.09 : 0.072
+  const size = count !== undefined ? 0.12 : selected ? 0.09 : 0.072
   sprite.scale.set(size, size, 1)
   sprite.renderOrder = selected ? 28 : 24
   return sprite
@@ -4549,7 +4559,7 @@ function updateMapLabelZoomScale(root: THREE.Object3D, camera: THREE.Camera, tar
   const distance = camera.position.distanceTo(target)
   const labels: THREE.Object3D[] = []
   root.traverse((object) => {
-    if (object.userData.baseLabelScale) labels.push(object)
+    if (object.visible && object.userData.baseLabelScale) labels.push(object)
   })
   const occupied: { x: number; y: number; width: number; height: number }[] = []
   const cameraUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion)
@@ -4973,6 +4983,15 @@ function ShipSystemMap({
   const overheadCameraRef = useRef<{ position: THREE.Vector3; target: THREE.Vector3 } | null>(null)
   const onSelectContactRef = useRef(onSelectContact)
   onSelectContactRef.current = onSelectContact
+  const [groupGps, setGroupGps] = useState(true)
+  const [gpsGroups, setGpsGroups] = useState<string[][]>([])
+  const [openGpsGroup, setOpenGpsGroup] = useState<string[] | null>(null)
+  const gpsPickerRef = useRef<HTMLElement | null>(null)
+  const groupGpsRef = useRef(groupGps)
+  groupGpsRef.current = groupGps
+  const gpsLayerRef = useRef<ReturnType<typeof createGpsClusterLayer> | null>(null)
+  const gpsMembers = openGpsGroup ? contacts.filter(contact => contact.kind === 'gps' && openGpsGroup.includes(contact.id)) : []
+  useEffect(() => { if (openGpsGroup) gpsPickerRef.current?.focus() }, [openGpsGroup])
 
   useEffect(() => {
     const mount = mountRef.current
@@ -5046,6 +5065,7 @@ function ShipSystemMap({
         return
       }
       controls.update()
+      gpsLayerRef.current?.update(groupGpsRef.current)
       markerGroup.children.forEach((child) => {
         if (typeof child.userData.spinRate === 'number') child.rotation.y += child.userData.spinRate
       })
@@ -5083,8 +5103,11 @@ function ShipSystemMap({
       pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
       pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
       raycaster.setFromCamera(pointer, camera)
-      const intersections = raycaster.intersectObjects(markerGroup.children, false)
-      const contactId = intersections.find((item) => typeof item.object.userData.contactId === 'string')?.object.userData.contactId
+      const intersections = raycaster.intersectObjects(markerGroup.children.filter(child => child.visible), false)
+      const picked = intersections.find(item => typeof item.object.userData.contactId === 'string' || Array.isArray(item.object.userData.gpsClusterIds))?.object
+      const cluster = picked?.userData.gpsClusterIds
+      if (cluster) { setOpenGpsGroup(cluster); return }
+      const contactId = picked?.userData.contactId
       if (typeof contactId === 'string') {
         onSelectContactRef.current(contactId)
       }
@@ -5099,6 +5122,8 @@ function ShipSystemMap({
     markerGroupRef.current = markerGroup
 
     return () => {
+      gpsLayerRef.current?.dispose()
+      gpsLayerRef.current = null
       window.cancelAnimationFrame(animationFrame)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
@@ -5114,6 +5139,8 @@ function ShipSystemMap({
   useEffect(() => {
     const markerGroup = markerGroupRef.current
     if (!markerGroup) return
+    gpsLayerRef.current?.dispose()
+    gpsLayerRef.current = null
 
     markerGroup.children.forEach((child) => {
       const object = child as THREE.Object3D & { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] }
@@ -5465,7 +5492,9 @@ function ShipSystemMap({
       markerGroup.add(disableMapPicking(memoryCloud))
     }
 
+    const gpsMarkers: GpsMapMarker[] = []
     contacts.forEach((contact) => {
+      const firstObject = markerGroup.children.length
       const isSelected = contact.id === selectedContactId || contact.id === focusContactId
       const contactColor = contact.kind === 'gps' ? '#3dff93' : displayColorForContact(contact)
       const bodyIsReference = mapProjection.liveFocus
@@ -5553,10 +5582,25 @@ function ShipSystemMap({
       hitArea.position.copy(markerPosition)
       hitArea.userData.contactId = contact.id
       markerGroup.add(hitArea)
+      if (contact.kind === 'gps') gpsMarkers.push({ id: contact.id, position: markerPosition.clone(), objects: markerGroup.children.slice(firstObject), protected: isSelected || projectedContact?.id === contact.id })
     })
+    if (camera && rendererRef.current) {
+      gpsLayerRef.current = createGpsClusterLayer({ markers: gpsMarkers, camera, group: markerGroup, canvas: rendererRef.current.domElement,
+        createMarker: count => createGpsCrosshairMarker('#3dff93', false, count),
+        onGroups: groups => setGpsGroups(previous => JSON.stringify(previous) === JSON.stringify(groups) ? previous : groups),
+      })
+      gpsLayerRef.current.update(groupGpsRef.current)
+    }
   }, [attitudeTelemetry, bodyScaleMode, cameraMode, contacts, currentPosition, currentShipContact, encounterMemory, flightRoutes, travelCorridors, rangeArc, focusContactId, focusRequestId, nonPlayerGridLabelsVisible, pinnedContactLabels, projectedContact, selectedContactId, systemBodies, telemetryTrail])
 
   return (
+    <>
+    <div className="shipOsGpsGrouping">
+      <label><input type="checkbox" checked={groupGps} onChange={event => { setGroupGps(event.target.checked); setOpenGpsGroup(null) }} />Group crowded GPS</label>
+      <small>Visual grouping only · zoom to separate · click a numbered crosshair to choose a point</small>
+      {groupGps && gpsGroups.length > 0 && <details><summary>GPS groups · {gpsGroups.length}</summary><div className="shipOsGpsGroupList">{gpsGroups.map(ids => <button type="button" key={JSON.stringify(ids)} onClick={() => setOpenGpsGroup(ids)}>{ids.length} GPS · {contacts.find(contact => contact.id === ids[0])?.name || 'Group'}</button>)}</div></details>}
+      {groupGps && gpsMembers.length > 0 && <section ref={gpsPickerRef} tabIndex={-1} aria-label="Choose GPS point" className="shipOsGpsGroupPicker"><header><strong>Choose GPS point · {gpsMembers.length}</strong><button type="button" onClick={() => setOpenGpsGroup(null)}>Close group</button></header><div className="shipOsGpsGroupList">{gpsMembers.map(contact => <button type="button" key={contact.id} onClick={() => { setOpenGpsGroup(null); onSelectContact(contact.id) }}><strong>{contact.name}</strong><small>XYZ {contact.x.toFixed(2)} / {contact.y.toFixed(2)} / {contact.z.toFixed(2)} m · {formatKm(distanceMeters(currentPosition, contact))}</small></button>)}</div></section>}
+    </div>
     <div
       className="shipOsMapCanvas"
       ref={mountRef}
@@ -5566,6 +5610,7 @@ function ShipSystemMap({
         ? 'Player forward sensor view aligned to the live craft attitude.'
         : 'Interactive 3D star system map. Arrow keys pan and plus or minus zoom.'}
       onKeyDown={(event) => {
+        if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent.isComposing || event.code.startsWith('Numpad')) return
         const camera = cameraRef.current
         const controls = controlsRef.current
         if (!camera || !controls || cameraMode === 'forward') return
@@ -5599,6 +5644,7 @@ function ShipSystemMap({
         </div>
       )}
     </div>
+    </>
   )
 }
 
@@ -6072,7 +6118,7 @@ export function ShipOSPage({
       className: `${grid.relationship} tagged ${grid.kind === 'station' ? 'base' : 'grid'}`, relationship: grid.relationship,
       contactSource: 'grid', telemetryManaged: true, color: '#75d69d',
       status: `${stale ? 'LAST KNOWN' : 'Tagged fleet telemetry'} · ${grid.stamp || lastTelemetryPacket?.stamp || 'unknown timestamp'}`,
-      notes: 'Opted in with [ShipOS]. Ownership verified by the local game mod. Separate grids/subgrids require their own tag.',
+      notes: 'Opted in with [ShipOS] on the grid or its radio/laser antenna. Ownership verified by the local game mod. Separate grids/subgrids require their own tag.',
     }})
     return dedupeGpsContacts([...contacts
       .map((contact) => applyContactDispositionOverride(contact, contactDesignations[contact.id]))
@@ -6101,6 +6147,7 @@ export function ShipOSPage({
   const visibleEncounterMemory = useMemo(() => {
     const search = normalizeContactSearchText(contactSearchText)
     return archivedEncounterMemory.filter((contact) => {
+      if (contact.kind === 'gps' && !normalizedContactFilters.classes.gpsWaypoints) return false
       if (memoryContactAlwaysVisible(contact)) return true
       if (!encounterMemoryVisible) return false
       if (!memoryContactVisibleByFilters(contact, normalizedContactFilters)) return false
@@ -7094,8 +7141,9 @@ export function ShipOSPage({
       Numpad5: 'nonPlayerLabels',
     }
     const handleVisibilityShortcut = (event: KeyboardEvent) => {
-      if (event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (event.defaultPrevented || event.repeat || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
       if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable="true"]')) return
+      if (document.querySelector('.shipOsModalBackdrop, .betaDialog[open]')) return
       const shortcut = shortcuts[event.code]
       if (!shortcut) return
       event.preventDefault()

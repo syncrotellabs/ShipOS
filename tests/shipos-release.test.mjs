@@ -23,6 +23,7 @@ test('game downloads and current instructions agree with the mod version', async
   const version = /ModVersion = "([\d.]+)"/.exec(mod)?.[1]
   assert.ok(version)
   for (const file of ['src/ModDownloads.tsx', 'src/LocalApp.tsx', 'docs/MISSION_CONTROL.md', 'public/shipos/addons/shipos-local-telemetry-mod/README.md']) assert.ok((await read(file)).includes(version), file)
+  assert.ok((await read('installer/Setup.cs')).includes('mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSFleetIdentity.cs'))
 })
 
 test('split-PC instructions prefer the bundled installer and leave local Ollama private', async () => {

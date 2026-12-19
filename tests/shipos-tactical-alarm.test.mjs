@@ -18,7 +18,7 @@ test('ShipOS keeps asteroid caution alarms and uses clickable markers without ge
   assert.match(labelSource, /if \(contact\.kind === 'asteroid'\) return false/)
   assert.match(labelSource, /if \(isGenericSubgridContact\(contact\)\) return false/)
   assert.match(source, /function createContactDotMarker\(color: string, selected = false\)/)
-  assert.match(source, /function createGpsCrosshairMarker\(color: string, selected = false\)/)
+  assert.match(source, /function createGpsCrosshairMarker\(color: string, selected = false, count\?: number\)/)
   assert.match(source, /const marker = contact\.kind === 'gps'[\s\S]*createGpsCrosshairMarker\(contactColor, isSelected\)[\s\S]*createContactDotMarker\(contactColor, isSelected\)/)
   assert.match(source, /Numpad9: 'asteroids'/)
   assert.match(source, /Numpad8: 'neutral'/)

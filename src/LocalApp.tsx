@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import QRCode from 'qrcode'
 import { ShipOSPage } from './ShipOSPage'
 import { CommsWindow } from './CommsWindow'
+import { useDetachedWindow } from './useDetachedWindow'
 import { downloadRecovery, initializeLocalState, localApi, synchronize, usePersistentState } from './localState'
 import type { LocalSession, WorldState } from './localState'
 import { MissionSyncSettings, missionSyncLabel, type MissionSyncStatus } from './MissionSyncSettings'
@@ -21,7 +22,7 @@ type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: 
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
 type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
 type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
-const fallbackVersion = '0.2.0-beta.19'
+const fallbackVersion = '0.2.0-beta.20'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
 & .\\public\\shipos\\addons\\shipos-local-telemetry-mod\\install-shipos-local-telemetry-mod.cmd`
@@ -84,21 +85,24 @@ function terminalHistory(messages: TerminalMessage[]) {
   return history
 }
 
-function AiTerminal({ open, onClose, status }: { open: boolean; onClose: () => void; status: Status | null }) {
+function AiTerminal({ open, onClose, status, onComposeGameChat }: { open: boolean; onClose: () => void; status: Status | null; onComposeGameChat?: (text: string) => void }) {
   const [messages, setMessages] = useState<TerminalMessage[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const input = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
+  const popout = useDetachedWindow('ShipOS · AI terminal', open, 'top')
   useEffect(() => {
     if (!open) return
-    window.requestAnimationFrame(() => input.current?.focus())
-  }, [open])
+    const host = input.current?.ownerDocument.defaultView || window
+    const frame = host.requestAnimationFrame(() => input.current?.focus())
+    return () => host.cancelAnimationFrame(frame)
+  }, [open, popout.detached])
   useEffect(() => {
     if (!open || !log.current) return
     log.current.scrollTop = log.current.scrollHeight
-  }, [messages, busy, open])
+  }, [messages, busy, open, popout.detached])
 
   const submit = async (event: FormEvent) => {
     event.preventDefault()
@@ -125,14 +129,15 @@ function AiTerminal({ open, onClose, status }: { open: boolean; onClose: () => v
   }
 
   if (!open) return null
-  return <section className="betaAiTerminal" role="dialog" aria-label="ShipOS AI terminal">
+  return popout.render(<section className="betaAiTerminal" role="dialog" aria-label="ShipOS AI terminal">
     <header>
       <div><strong>SHIPOS // AI TERMINAL</strong><span>{status?.ai.enabled && status.ai.model ? `${status.ai.model} · ${status.ai.host === '127.0.0.1' ? 'this PC' : status.ai.host}` : 'AI OFFLINE'}</span></div>
-      <div><button type="button" onClick={() => { setMessages([]); setError('') }} disabled={busy || messages.length === 0}>Clear</button><button type="button" onClick={onClose} aria-label="Close AI terminal">×</button></div>
+      <div><button type="button" onClick={popout.detached ? popout.dock : popout.popOut}>{popout.detached ? 'Dock in ShipOS' : 'Pop out'}</button><button type="button" onClick={() => { setMessages([]); setError('') }} disabled={busy || messages.length === 0}>Clear</button><button type="button" onClick={onClose} aria-label="Close AI terminal">×</button></div>
     </header>
     <div className="betaAiTerminalLog" role="log" aria-live="polite" ref={log}>
-      <p className="betaAiTerminalBoot">SHIPOS LOCAL TERMINAL READY<br />Live telemetry context: {status?.telemetry.connected ? 'CONNECTED' : 'STALE / UNAVAILABLE'}<br />Press ESC or ~ to close.</p>
-      {messages.map(message => <article key={message.id} className={message.role}><b>{message.role === 'user' ? 'YOU' : 'SHIPOS'} &gt;</b><p>{message.content}</p></article>)}
+      <p className="betaAiTerminalBoot">SHIPOS LOCAL TERMINAL READY<br />Live telemetry context: {status?.telemetry.connected ? 'CONNECTED' : 'STALE / UNAVAILABLE'}<br />{popout.detached ? 'Keep the main ShipOS tab open. Closing this window or pressing Esc docks it without losing your conversation.' : 'Press ESC to close. The ~ shortcut is inactive while typing.'}</p>
+      {popout.windowError && <p role="alert" className="shiposWindowError">{popout.windowError}</p>}
+      {messages.map(message => <article key={message.id} className={message.role}><b>{message.role === 'user' ? 'YOU' : 'SHIPOS'} &gt;</b><div><p>{message.content}</p>{message.role === 'assistant' && onComposeGameChat && <button type="button" className="shiposReplyComposer" onClick={() => onComposeGameChat(message.content)}>Use in game composer</button>}</div></article>)}
       {busy && <p className="betaAiTerminalBusy">SHIPOS &gt; processing<span aria-hidden="true">_</span></p>}
       {error && <p className="betaAiTerminalError" role="alert">ERROR &gt; {error}</p>}
     </div>
@@ -143,7 +148,7 @@ function AiTerminal({ open, onClose, status }: { open: boolean; onClose: () => v
       }} rows={2} maxLength={4000} disabled={busy || !status?.ai.enabled} placeholder={status?.ai.enabled ? 'Message ShipOS…' : 'Enable Ollama in Configuration to use the terminal.'} />
       <button type="submit" className="betaPrimary" disabled={busy || !draft.trim() || !status?.ai.enabled}>{busy ? 'Working…' : 'Transmit'}</button>
     </form>
-  </section>
+  </section>)
 }
 
 function LocalSettings({ session, status, openedWorldId, refresh }: { session: LocalSession; status: Status | null; openedWorldId: string; refresh: () => Promise<void> }) {
@@ -240,7 +245,7 @@ function LocalSettings({ session, status, openedWorldId, refresh }: { session: L
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS displays</h3>
       <p>Name an LCD with <code>[SHIPOS]</code> and put <code>navigation</code> or <code>location</code> on the first line of Custom Data. An active flight path shows the destination, current-to-target coordinates, remaining distance and cruise ETA. Clear the route to return to XYZ coordinates. Use <code>coordinates</code> to keep a panel on XYZ only.</p>
-      <p className="betaMuted">Update the Windows collector and mod 2026.12.18.1, then save and reload the world. Navigation is display-only and needs the connected collector (or same-PC ShipOS host), not AI. ETA assumes constant planned cruise speed and excludes acceleration, braking and obstacles. A lost connection is marked LAST KNOWN / LINK STALE.</p>
+      <p className="betaMuted">Update the Windows collector and mod 2026.12.19.1, then save and reload the world. Navigation is display-only and needs the connected collector (or same-PC ShipOS host), not AI. ETA assumes constant planned cruise speed and excludes acceleration, braking and obstacles. A lost connection is marked LAST KNOWN / LINK STALE.</p>
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS comms</h3>
       <p>Opt in to a local chat bridge between the bundled Space Engineers mod and your configured Ollama model. In game, type <code>/shipos status</code>, <code>/shipos &lt;message&gt;</code>, or <code>@ShipOS &lt;message&gt;</code>. Replies appear as ShipOS chat messages.</p>
@@ -292,9 +297,10 @@ export function App() {
   const [page, setPage] = useState<'telemetry' | 'story' | 'fleet'>(() => { const page = new URLSearchParams(location.search).get('page'); return page === 'story' || page === 'fleet' ? page : 'telemetry' })
   const [terminalOpen, setTerminalOpen] = useState(false)
   const [comms, setComms] = useState<{ recipientId?: string } | null>(null)
+  const [commsContext, setCommsContext] = useState<{ recipientId?: string; recipientRequestId?: string; incomingDraft?: { id: string; text: string } }>({})
   useEffect(() => { const url = new URL(location.href); url.searchParams.set('page', page); history.replaceState({}, '', url) }, [page])
   useEffect(() => {
-    const open = (event: Event) => { if (ready?.session.role === 'admin') { setTerminalOpen(false); setComms({ recipientId: (event as CustomEvent<{ recipientId?: string }>).detail?.recipientId }) } }
+    const open = (event: Event) => { if (ready?.session.role === 'admin') { const recipientId = (event as CustomEvent<{ recipientId?: string }>).detail?.recipientId; setTerminalOpen(false); setCommsContext(previous => ({ ...previous, recipientId, recipientRequestId: crypto.randomUUID() })); setComms({ recipientId }) } }
     window.addEventListener('shipos:open-comms', open)
     return () => window.removeEventListener('shipos:open-comms', open)
   }, [ready?.session.role])
@@ -310,7 +316,8 @@ export function App() {
       if (event.repeat || event.isComposing || event.ctrlKey || event.altKey || event.metaKey) return
       if (event.key === 'Escape') { setTerminalOpen(false); setComms(null); return }
       if (event.code !== 'Backquote' && event.key !== '`' && event.key !== '~') return
-      if (document.querySelector('.betaDialog[open]')) return
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return
+      if (document.querySelector('.betaDialog[open], .shipOsModalBackdrop')) return
       event.preventDefault()
       setTerminalOpen(current => !current)
     }
@@ -328,8 +335,8 @@ export function App() {
         configuration={<LocalSettings session={ready.session} status={status} openedWorldId={ready.world.worldId} refresh={refresh} />} />
     </> : <section className="betaMission"><h1>{error ? 'Let’s reconnect ShipOS' : 'Opening your local console…'}</h1><p>{error || 'Connecting to the helper on the ShipOS host.'}</p>{error && <><p>On a tablet, generate a fresh pairing QR on the ShipOS host. On that computer, launch ShipOS from its shortcut.</p><button onClick={() => window.location.reload()}>Retry</button></>}</section>}
     <footer className={`betaFooter${page === 'telemetry' ? ' telemetry' : ''}`}>Free & open source · MIT · No subscriptions · Local-first with optional secure telemetry relay</footer>
-    <AiTerminal open={terminalOpen} onClose={() => setTerminalOpen(false)} status={status} />
-    {comms && ready?.session.role === 'admin' && <CommsWindow key={`${ready.world.worldId}:${comms.recipientId || ''}`} worldId={ready.world.worldId} recipientId={comms.recipientId} onClose={() => setComms(null)} />}
+    <AiTerminal open={terminalOpen} onClose={() => setTerminalOpen(false)} status={status} onComposeGameChat={ready?.session.role === 'admin' ? text => { setCommsContext(previous => ({ ...previous, incomingDraft: { id: crypto.randomUUID(), text } })); setTerminalOpen(false); setComms({}) } : undefined} />
+    {ready?.session.role === 'admin' && <CommsWindow key={ready.world.worldId} open={Boolean(comms)} worldId={ready.world.worldId} recipientId={commsContext.recipientId} recipientRequestId={commsContext.recipientRequestId} incomingDraft={commsContext.incomingDraft} onClose={() => setComms(null)} />}
     <BetaNotice />
   </>
 }

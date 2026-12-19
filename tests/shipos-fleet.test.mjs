@@ -56,6 +56,18 @@ test('runtime rejects hostile, untagged, malformed, duplicate and oversized flee
   assert.throws(() => validatePacket({ ...packet(), fleetTag: 'different-tag' }))
 })
 
+test('antenna-resolved fleet labels remain compatible while the raw grid name resets to Subgrid', () => {
+  const antennaNamed = grid({ name: '[ShipOS] CSFC Wayfarer', ship: '[ShipOS] CSFC Wayfarer', grid: 'Subgrid' })
+  const first = validatePacket(packet([antennaNamed]))
+  assert.deepEqual(friendlyFleet(first).map(record => record.id), [antennaNamed.id])
+  assert.equal(first.fleet[0].grid, 'Subgrid')
+  const renamed = validatePacket(packet([grid({ ...antennaNamed, name: '[ShipOS] CSFC Wayfarer II', ship: '[ShipOS] CSFC Wayfarer II', grid: 'Subgrid 2' })]))
+  assert.equal(friendlyFleet(renamed)[0].id, antennaNamed.id)
+  assert.equal(focusedTelemetry(renamed, renamed.fleet[0]).ship, '[ShipOS] CSFC Wayfarer II')
+  assert.throws(() => validatePacket(packet([grid({ ...antennaNamed, relationship: 'hostile' })])))
+  assert.throws(() => validatePacket(packet([grid({ ...antennaNamed, name: 'No enrollment marker' })])))
+})
+
 test('API preserves distinct fleet readings and removes a disappeared grid on the next packet', async () => {
   const dataDir = await mkdtemp(path.join(tmpdir(), 'shipos-fleet-test-'))
   const app = await createShipOsServer({ port: 0, dataDir, watchFile: '' })
@@ -78,10 +90,20 @@ test('API preserves distinct fleet readings and removes a disappeared grid on th
   }
 })
 
-test('mod gates fleet telemetry on current name and all major owners; refocus is outside configuration', async () => {
+test('mod gates fleet telemetry on current grid/antenna identity and all major owners; refocus is outside configuration', async () => {
   const mod = await readFile(new URL('../public/shipos/addons/shipos-local-telemetry-mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSLocalTelemetrySession.cs', import.meta.url), 'utf8')
+  const identity = await readFile(new URL('../public/shipos/addons/shipos-local-telemetry-mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSFleetIdentity.cs', import.meta.url), 'utf8')
   const page = await readFile(new URL('../src/ShipOSPage.tsx', import.meta.url), 'utf8')
-  assert.match(mod, /grid\.CustomName\.IndexOf\(FleetTag, StringComparison\.OrdinalIgnoreCase\)/)
+  assert.match(mod, /string fleetName = ShipOSFleetIdentity\.Read\(grid, antennas\);\s*if \(fleetName == null\) continue/)
+  assert.match(mod, /_fleetAntennaCandidates\[grid\.EntityId\] = ShipOSFleetIdentity\.Discover\(grid\)/)
+  assert.match(mod, /_fleetAntennaCandidates\.TryGetValue\(grid\.EntityId, out antennas\)/)
+  assert.match(identity, /grid\.GetBlocks\(blocks/)
+  assert.match(identity, /block\.CubeGrid\.EntityId != grid\.EntityId/)
+  assert.match(identity, /slim\.FatBlock is IMyRadioAntenna \|\| slim\.FatBlock is IMyLaserAntenna/)
+  assert.match(identity, /radio\.HudText/)
+  assert.doesNotMatch(identity, /laser\.HudText|GetTerminalSystemForGrid|GridGroups|\.CustomName\s*=|\.HudText\s*=/)
+  assert.match(mod, /AppendString\(packet, "name", fleetNames\[grid\.EntityId\], true\)/)
+  assert.match(mod, /AppendString\(packet, "grid", grid\.CustomName, true\)/)
   assert.match(mod, /if \(relationship != "owned" && relationship != "friendly"\) continue/)
   assert.match(mod, /foreach \(long ownerId in owners\)/)
   assert.match(mod, /if \(scan\.HostileBlocks > 0\) scan\.Relationship = "hostile";\s*else if \(scan\.OwnedBlocks > 0\)/)

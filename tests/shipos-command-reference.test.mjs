@@ -23,6 +23,57 @@ test('one command catalog covers chat, tags and shortcuts and fits the game repl
   for (const message of ['', 'helpful', 'status', 'please help', 'crew approve']) assert.equal(isHelpRequest(message), false)
 })
 
+test('command catalog documents antenna enrollment and all existing map and terminal keys', () => {
+  const blocks = reference.groups.find(group => group.id === 'blocks').commands
+  const tag = blocks.find(entry => entry.command === '[SHIPOS] in a grid or antenna name')
+  assert.ok(tag)
+  assert.match(tag.description, /radio\/laser antenna block's CustomName on that same grid/)
+  assert.match(tag.description, /HUD display text/)
+  assert.match(tag.description, /Each physical grid\/subgrid needs its own tag/)
+  assert.match(tag.requires, /not only its HUD text/)
+  const keyboard = reference.groups.find(group => group.id === 'keyboard').commands
+  for (const command of ['Arrow keys', '+ / = and - / _', 'Enter / Shift+Enter']) assert.ok(keyboard.some(entry => entry.command === command), command)
+  assert.match(keyboard.find(entry => entry.command === 'Esc').description, /Comms window/)
+})
+
+test('local terminal toggle does not steal typing or contact modal input, while Escape still closes it', async () => {
+  const app = await read('src/LocalApp.tsx')
+  const start = app.indexOf('    const toggleTerminal = (event: KeyboardEvent) => {')
+  const end = app.indexOf("    window.addEventListener('keydown', toggleTerminal)", start)
+  assert.ok(start >= 0 && end > start)
+  const handlerSource = app.slice(start, end).replace('(event: KeyboardEvent)', '(event)')
+  const makeHandler = new Function('Element', 'document', 'setTerminalOpen', 'setComms', `${handlerSource}; return toggleTerminal`)
+  class Target {
+    constructor(editable = false) { this.editable = editable }
+    closest(selector) {
+      assert.ok(selector.includes('textarea') && selector.includes('contenteditable'))
+      return this.editable ? this : null
+    }
+  }
+  let blockedModal = false
+  let terminalOpen = false
+  let commsOpen = true
+  const handler = makeHandler(Target, { querySelector: selector => {
+    assert.ok(selector.includes('.betaDialog[open]') && selector.includes('.shipOsModalBackdrop'))
+    return blockedModal ? {} : null
+  } }, value => { terminalOpen = typeof value === 'function' ? value(terminalOpen) : value }, value => { commsOpen = value })
+  const event = overrides => ({ key: '~', code: 'Backquote', target: new Target(), preventDefault() { this.prevented = true }, ...overrides })
+  const normal = event()
+  handler(normal)
+  assert.equal(terminalOpen, true)
+  assert.equal(normal.prevented, true)
+  const typing = event({ target: new Target(true) })
+  handler(typing)
+  assert.equal(terminalOpen, true)
+  assert.equal(typing.prevented, undefined)
+  blockedModal = true
+  handler(event())
+  assert.equal(terminalOpen, true)
+  handler(event({ key: 'Escape', code: 'Escape', target: new Target(true) }))
+  assert.equal(terminalOpen, false)
+  assert.equal(commsOpen, null)
+})
+
 test('generated game help stays synchronized and runs before crew handling or the AI queue', async () => {
   assert.equal(await readFile(commandHelpFile, 'utf8'), renderCommandHelp(), 'Run pnpm commands after changing the catalog')
   const mod = await read('public/shipos/addons/shipos-local-telemetry-mod/ShipOSLocalTelemetry/Data/Scripts/ShipOSLocalTelemetry/ShipOSLocalTelemetrySession.cs')

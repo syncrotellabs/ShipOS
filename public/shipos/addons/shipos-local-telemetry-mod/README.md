@@ -1,5 +1,9 @@
 # ShipOS local telemetry mod
 
+## Antenna fleet identity (mod 2026.12.19.1)
+
+Place `[ShipOS]` in the block name of a radio or laser antenna physically on the grid to keep it enrolled even when the game resets the grid's name to `Subgrid`. Radio HUD text provides its display name; a laser antenna uses its block name. Meaningful tagged grid names still take precedence. See **Tagged friendly fleet** below for examples and selection rules. Install the updated mod with the game closed, then reload the world. No new collector protocol is required.
+
 ## Armada communications (mod 2026.12.18.1)
 
 This release adds `/shipos hail <grid-id> <message>` to in-game help. ShipOS beta.19 resolves the selected vessel's telemetry and Covenant mission through the existing local AI bridge. Update the Windows collector for queued-chat protection. This is ship-addressed display text and AI context, not NPC execution or autopilot. Existing `[ShipOS]` grid-name tagging and telemetry remain compatible.
@@ -30,7 +34,7 @@ Nearby grids now use Space Engineers' own per-block ownership relationship (`Own
 
 Each grid contact includes the IFF source and sampled block counts in telemetry for diagnosis. ShipOS inspects at most 1,024 evenly sampled block entities per grid and caches the result for the current packet. Unowned grids remain neutral. Names, antenna text, and manually assigned ShipOS factions never promote a contact to hostile automatically.
 
-Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.18.1`.
+Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.19.1`.
 
 ## ShipOS LCD commands (mod 2026.12.17.5)
 
@@ -67,15 +71,25 @@ Optional proactive telemetry remarks are off by default and are rate-limited in 
 
 When Space Engineers and ShipOS run on different computers, `runtime/game-bridge.mjs` watches these same storage files on the Windows gaming PC and exchanges telemetry/chat with an authenticated, revocable private-LAN endpoint on the ShipOS computer. See `docs/REMOTE_GAME_BRIDGE.md` in the repository.
 
-## Tagged friendly fleet (mod 2026.12.17.5)
+## Tagged friendly fleet
 
-Add `[ShipOS]` anywhere in a **grid name** (Info tab), e.g. `[ShipOS] Mining Drone`. The tag is case-insensitive; naming a block, antenna, or group does not opt in a grid. Every separate grid/subgrid needs its own name tag.
+Add `[ShipOS]` anywhere in either the **grid name** (Info tab), a **radio antenna's block name**, or a **laser antenna's block name** on that grid. The tag is case-insensitive. An antenna block tag keeps the grid enrolled even if the game resets its grid name to `Subgrid`. LCDs, beacons, groups, and HUD text alone do not opt a grid into fleet telemetry. Each separate grid/subgrid needs its own grid-name tag or a tagged antenna physically on that grid; an antenna on a docked or rotor-connected neighbor does not enroll it.
+
+For a radio antenna, use a block name such as `[ShipOS] Fleet antenna` and set its **HUD text** to the fleet name you want, such as `CSFC Wayfarer`. For a laser antenna/dish, name the block `[ShipOS] CSFC Wayfarer`: the laser interface has no separate HUD-text property. Neither power nor active broadcasting is required for this local mod to read the tag.
+
+Names resolve in this order:
+
+1. A meaningful, explicitly tagged grid name wins. Names that are only `Subgrid`, a numbered `Subgrid` variant, or the tag itself can use the antenna fallback.
+2. Otherwise, a tagged antenna is preferred. Its radio HUD text is used when nonblank, with the antenna block name as fallback. A grid already explicitly tagged as `Subgrid` can also use an untagged antenna's label.
+3. For multiple candidates, tagged antennas take priority, then antennas with nonblank radio HUD text, then the lowest stable antenna block ID. This avoids names flickering with enumeration order.
+
+The emitted fleet name always includes `[ShipOS]` and is limited to 160 characters; the raw `grid` field keeps the actual grid name, and the `se-…` grid identity never changes merely because its label changes. ShipOS does not rename game objects or alter antenna settings. The radio/laser distinction follows Keen's [radio antenna API](https://keensoftwarehouse.github.io/SpaceEngineersModAPI/api/Sandbox.ModAPI.Ingame.IMyRadioAntenna.html) and [laser antenna API](https://keensoftwarehouse.github.io/SpaceEngineersModAPI/api/Sandbox.ModAPI.Ingame.IMyLaserAntenna.html).
 
 The mod includes only owned grids or grids whose major owners are all friendly by game faction relations. Mixed hostile/neutral ownership, unowned grids, and unresolved ownership do not qualify. Names, tags, antenna broadcasts, and manually edited map IFF cannot grant friendly status.
 
-The Focus dropdown lists Player first, then eligible grids sorted by name; IDs distinguish identical names. Selecting a grid centers the map and displays its own position, velocity, gravity, orientation, altitude, battery charge, cargo-container fill and terminal-block condition. Missing systems are not reported as zero. Refocus returns the camera to the selected subject after panning. Removing a tag, losing friendly ownership, destruction or unloading removes that grid; selection returns to Player.
+The Focus dropdown lists Player first, then eligible grids sorted by name; IDs distinguish identical names. Selecting a grid centers the map and displays its own position, velocity, gravity, orientation, altitude, battery charge, cargo-container fill and terminal-block condition. Missing systems are not reported as zero. Refocus returns the camera to the selected subject after panning. Removing every qualifying tag, losing friendly ownership, destruction or unloading removes that grid from live reports. Fleet telemetry retains its last-known observation and marks it stale; absence is not proof of destruction.
 
-Discovery runs every ten simulation seconds, readings and eligibility checks every two. All loaded grids are eligible regardless of the nearby-contact range; unloaded grids cannot transmit. The nearest 128 eligible grids are included with an overflow notice. No antenna or internet relay is required. This local single-player feature does not change game ownership, names, or controls.
+Grid and antenna discovery runs every ten simulation seconds; readings, tag/HUD text, physical-grid membership, and eligibility checks run every two. Newly built antennas appear at the next discovery pass, while changed names, removed tags, and closed/moved cached antennas are checked on the next packet. Antenna references are cleared and refreshed on discovery and world unload, so the mod does not rescan every grid's blocks on every packet. All loaded grids are eligible regardless of the nearby-contact range; unloaded grids cannot transmit. The nearest 128 eligible grids are included with an overflow notice. Grid-name tagging requires no antenna or internet relay. This local single-player feature does not change game ownership, names, or controls.
 
 Grid altitude uses the **grid origin**, not lowest hull clearance; its orientation uses grid axes. Battery percentage is weighted by capacity; cargo covers cargo-container inventories only, not production queues/reactor fuel. Fleet grids do not run the cockpit terrain raycast fan. Ordinary map contacts remain visible separately; the tag gates detailed fleet telemetry and the dropdown, not general radar contacts.
 

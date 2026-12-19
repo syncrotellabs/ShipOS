@@ -1,3 +1,14 @@
+# ShipOS 0.2.0-beta.20 — antenna identity, GPS groups and detached chat
+
+Date: 2026-12-19. Antenna-based enrollment requires mod **2026.12.19.1**, installed with Space Engineers closed followed by a world reload. The existing collector protocol is unchanged. Detached AI/chat windows run on the local ShipOS host; hosted game commands remain disabled.
+
+- Fleet telemetry accepts `[ShipOS]` in a grid name or a radio/laser antenna block name on that physical grid. A meaningful tagged grid name wins; generic `Subgrid` names fall back to radio HUD text or antenna name. Laser antennas use their block name. Stable grid IDs, ownership checks, world scoping and last-known records are preserved; no game object is renamed.
+- Same-grid antenna references are discovered every ten simulation seconds, with names, tags, closure and grid membership rechecked on every two-second packet. Docked or mechanically connected neighboring antennas cannot enroll another grid.
+- Crowded GPS points group into numbered crosshairs at the current zoom. The group picker preserves individual names and exact coordinates; grouping is optional and visual only. Selected/focused points and the shared navigation destination remain individually visible. Saved GPS records, courses and corridors are not merged or rewritten.
+- Local Comms can open in a separate chat window, retaining authenticated local access and selected-vessel context. AI output remains a draft until explicitly sent to Space Engineers; this does not add hosted game commands or automatic NPC replies.
+- Configuration's Commands & shortcuts reference lists the existing keyboard controls. Text-entry fields and modifier combinations do not trigger visibility shortcuts.
+- C# scanner checks use API doubles; a full game-assembly compile and live Windows world check remain required. Installer signing and clean-PC acceptance remain release gates.
+
 # ShipOS 0.2.0-beta.19 — armada telemetry and communications
 
 Date: 2026-12-18. Update both ShipOS hosts and the Windows collector. Mod **2026.12.18.1** adds the hail command to in-game help; the existing fleet/chat protocol remains compatible.
