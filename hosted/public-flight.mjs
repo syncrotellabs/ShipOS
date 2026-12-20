@@ -28,6 +28,12 @@ export function publicFlightSnapshot(packet, plan, receivedAt, now = Date.now(),
   if (!position(packet)) return { connected: false, receivedAt: null, packet: null, course: null }
   const stamp = typeof packet.stamp === 'string' && Number.isFinite(Date.parse(packet.stamp)) ? packet.stamp : null
   const reading = { ...numbers(packet, flightNumbers), stamp, ship: label(packet.ship || packet.grid) || 'Broadcast ship', source: 'public-flight' }
+  if (packet.worldId) reading.surfaceScope = identity(packet.worldId)
+  if (packet.surfaceProtocol === 1) {
+    reading.surfaceProtocol = 1
+    reading.surfaceStatus = packet.surfaceSurvey?.status === 'surveying' ? 'surveying' : 'standby'
+    if (packet.surfaceSurvey?.planet?.id) reading.surfacePlanetId = identity(packet.worldId + ':' + packet.surfaceSurvey.planet.id)
+  }
   if (typeof packet.dampeners === 'boolean') reading.dampeners = packet.dampeners
   reading.contacts = [...(Array.isArray(packet.contacts) ? packet.contacts.slice(0, 500) : []), ...(Array.isArray(packet.fleet) ? packet.fleet.slice(0, 128) : [])].map((value, index) => contact(value, index, aliases)).filter(Boolean)
   if (Array.isArray(packet.terrainScan)) reading.terrainScan = packet.terrainScan.slice(0, 1024).map(sample => numbers(sample, ['row', 'column', 'ahead', 'lateral', 'clearance', 'surfaceDelta']))

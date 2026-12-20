@@ -13,6 +13,7 @@ import { missionRecords, applyMissionRecords } from '../runtime/mission-sync.mjs
 import { validatePacket } from '../runtime/server.mjs'
 import { publicFlightSnapshot, publicFlightAsset, publicFleetAliases } from './public-flight.mjs'
 import { createFleetStore, validateArmadaState } from '../runtime/armada.mjs'
+import { createSurfaceStore, publicSurfaceSnapshot } from '../runtime/surface.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -113,6 +114,7 @@ export async function createHostedShipOsServer(options = {}) {
   const navigation = createNavigationStore(db, 'hosted')
   const beds = createBedStore(db)
   const fleetStore = createFleetStore(db)
+  const surfaceStore = createSurfaceStore(db)
   if (!db.prepare('SELECT 1 FROM fleet_observations LIMIT 1').get()) for (const row of db.prepare('SELECT packet FROM relayPackets ORDER BY id').all()) fleetStore.observe(JSON.parse(row.packet))
   const activeMissionWorld = () => {
     const observed = latestTelemetryRow()
@@ -191,6 +193,7 @@ export async function createHostedShipOsServer(options = {}) {
       db.prepare('INSERT INTO relayPackets(relayId,worldId,stamp,receivedAt,packet) VALUES (?,?,?,?,?)').run(relay.id, worldId, packet.stamp, receivedAt, JSON.stringify(packet))
       beds.observe(packet)
       fleetStore.observe(packet)
+      surfaceStore.observe(packet)
       db.prepare('UPDATE relayDevices SET lastSeenAt=? WHERE id=?').run(receivedAt, relay.id)
       db.prepare('DELETE FROM relayPackets WHERE id NOT IN (SELECT id FROM relayPackets ORDER BY id DESC LIMIT 1000)').run()
       db.prepare('DELETE FROM relayPackets WHERE id IN (SELECT id FROM (SELECT id, SUM(length(packet)) OVER (ORDER BY id DESC) AS bytes FROM relayPackets) WHERE bytes > 32000000)').run()
@@ -215,6 +218,14 @@ export async function createHostedShipOsServer(options = {}) {
       const url = new URL(req.url, publicUrl)
       const route = url.pathname
       if (route === '/healthz' && req.method === 'GET') return json(res, 200, { ok: true })
+      if (route === '/api/public/surface') {
+        if (req.method !== 'GET') throw fail(405, 'Public terrain is read-only.')
+        const row = latestTelemetryRow(), scope = row ? 'public-' + digest(row.worldId).slice(0,16) : ''
+        const snapshot = surfaceStore.read(row?.worldId || 'unassigned-world', row ? JSON.parse(row.packet) : null)
+        const safe = publicSurfaceSnapshot(snapshot, scope)
+        if (safe.planet) safe.planet.id = 'public-' + digest(row.worldId + ':' + snapshot.planet.id).slice(0,16)
+        return json(res, 200, safe)
+      }
       if (route === '/api/public/flight') {
         if (req.method !== 'GET') throw fail(405, 'Public flight data is read-only.')
         const row = latestTelemetryRow()
@@ -311,7 +322,7 @@ export async function createHostedShipOsServer(options = {}) {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
           const missionWorldId = activeMissionWorld()
-          return json(res, 200, { version: '0.2.0-beta.23', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          return json(res, 200, { version: '0.2.0-beta.24', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()
@@ -327,6 +338,11 @@ export async function createHostedShipOsServer(options = {}) {
           const row = latestTelemetryRow()
           if (!row) return json(res, 200, [])
           return json(res, 200, db.prepare('SELECT packet FROM relayPackets WHERE worldId=? ORDER BY id DESC LIMIT 1000').all(row.worldId).map(item => JSON.parse(item.packet)))
+        }
+        if (route === '/api/surface' && req.method === 'GET') {
+          const row = latestTelemetryRow()
+          if (!row || url.searchParams.get('worldId') !== row.worldId) throw fail(409, 'The surface survey world changed. Reload this view.')
+          return json(res, 200, surfaceStore.read(row.worldId, JSON.parse(row.packet)))
         }
         if (route === '/api/ai/models' && req.method === 'GET') return json(res, 200, [])
         if (route === '/api/ai/brief' && req.method === 'POST') throw fail(503, 'Hosted AI is not enabled.')

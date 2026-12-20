@@ -1,7 +1,7 @@
 {
   "name": "shipos",
   "private": true,
-  "version": "0.2.0-beta.23",
+  "version": "0.2.0-beta.24",
   "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@11.19.0",
@@ -13,6 +13,7 @@
     "schema": "node scripts/generate-state-schema.mjs",
     "commands": "node scripts/generate-command-help.mjs",
     "check:mod-navigation": "dotnet run --project tests/csharp/NavigationChecks.csproj",
+    "check:mod-surface": "dotnet run --project tests/csharp/SurfaceChecks.csproj",
     "dev": "vite",
     "downloads": "node scripts/generate-command-help.mjs && node scripts/build-downloads.mjs",
     "installer": "node scripts/build-installer.mjs",

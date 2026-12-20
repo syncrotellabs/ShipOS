@@ -20,7 +20,7 @@ namespace ShipOSLocalTelemetry
         private const string OutputFileName = "ShipOSLocalTelemetry.latest.json";
         private const string ChatRequestFileName = "ShipOSLocalTelemetry.chat-request.txt";
         private const string ChatReplyFileName = "ShipOSLocalTelemetry.chat-reply.txt";
-        private const string ModVersion = "2026.12.19.1";
+        private const string ModVersion = "2026.12.20.1";
         private const string FleetTag = "[ShipOS]";
         private const int MaxFleetGrids = 128;
         private const string WorldIdentityFile = "ShipOS.world-id.txt";
@@ -80,6 +80,7 @@ namespace ShipOSLocalTelemetry
 
         protected override void UnloadData()
         {
+            ResetSurfaceSurvey();
             ResetBedScan();
             _fleetCandidates.Clear();
             _fleetAntennaCandidates.Clear();
@@ -91,6 +92,7 @@ namespace ShipOSLocalTelemetry
 
         public override void UpdateAfterSimulation()
         {
+            try { StepSurfaceSurvey(); } catch { ResetSurfaceSurvey(); }
             _chatTicks++;
             if (_chatTicks >= ChatPollTickInterval)
             {
@@ -298,6 +300,7 @@ namespace ShipOSLocalTelemetry
             AppendFlightTelemetry(packet, controller, velocity);
             if (controller == null) AppendCharacterTelemetry(packet, controlled, position, velocity);
             AppendTerrainScan(packet, controller, position);
+            AppendSurfaceSurvey(packet);
             if (subject is IMyCubeGrid) AppendGridSystems(packet, (IMyCubeGrid)subject);
             AppendFleetTelemetry(packet, position);
             UpdateShipOsTextPanels();
@@ -315,6 +318,7 @@ namespace ShipOSLocalTelemetry
             {
                 writer.Write(packet.ToString());
             }
+            _surfacePending.Clear();
 
             if (!_announced)
             {

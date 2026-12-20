@@ -1,3 +1,12 @@
+# ShipOS 0.2.0-beta.24 — surface navigation
+
+Date: 2026-12-20. New **Surface navigation** page in local, hosted-owner and public read-only flight views. Update the gaming PC to telemetry mod **2026.12.20.1**, then reload the world. Old mods remain compatible but cannot supply terrain surveys. The collector connection protocol is unchanged.
+
+- Top-down shaded relief, contours, north-up/heading-up orientation, 2/4/8 km map widths, nearby GPS/contact crosshairs, shared-course overlay and a 2 km terrain-ahead profile. Existing space/fleet maps are unchanged.
+- Bounded active-ship survey in planetary gravity below 12 km AGL. Surface-model estimates and physics-confirmed points are distinguished; incomplete areas remain unknown. Cached terrain is faded, timestamps are inspectable, and elevations are explicitly relative to planetary average radius.
+- World/planet-isolated, bounded SQLite survey cache, incremental telemetry-relay catch-up and explicit public read-only projection. Private Covenant records and settings remain owner-only.
+- TypeScript/server tests and C# 5 game-API-double checks cover geometry, missing terrain, persistence, query budgets, standby states and privacy. Full in-game API/performance validation remains a gaming-PC check; this is not a collision-avoidance, landing or autopilot system. See [Surface Navigation](SURFACE_NAVIGATION.md).
+
 # ShipOS 0.2.0-beta.23 — medical berth protection and doctor eligibility
 
 Date: 2026-12-20. Web/helper update; no telemetry-mod or gaming-PC collector update is required. Mod **2026.12.19.1** remains compatible.

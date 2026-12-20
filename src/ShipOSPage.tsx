@@ -1,5 +1,7 @@
 import { usePersistentState, localApi } from './localState'
 import { useSharedNavigation } from './navigation'
+import type { SurfaceSurvey } from './surface'
+import { SurfaceNavigation } from './SurfaceNavigation'
 import { RecordEditor } from './RecordEditor'
 import { MissionWorkspace } from './MissionWorkspace'
 import { CovenantConsole } from './CovenantConsole'
@@ -345,6 +347,11 @@ type TerrainScanSample = {
 }
 
 type TelemetryReading = {
+  surfaceProtocol?: number
+  surfaceScope?: string
+  surfacePlanetId?: string
+  surfaceStatus?: string
+  surfaceSurvey?: SurfaceSurvey
   crewSupport?: { protocol: number; ready: boolean; reason: string; creditsReady?: boolean }
   worldId?: string
   controlMode?: string
@@ -839,7 +846,7 @@ type StoresRecord = {
 }
 
 
-export type ShipOSExperience = 'navigation' | 'fleet' | 'console'
+export type ShipOSExperience = 'navigation' | 'fleet' | 'console' | 'surface'
 export type ShipOSTelemetrySource = 'local' | 'hosted'
 
 type ShipOSPageProps = {
@@ -5785,7 +5792,7 @@ export type PublicFlightSnapshot = {
 
 // Spectators mount only these display components. No mission state, configuration,
 // editing modals, AI, navigation writes, or private API hooks are initialized here.
-export function PublicFlightView({ snapshot }: { snapshot: PublicFlightSnapshot | null }) {
+export function PublicFlightView({ snapshot, surface = false }: { snapshot: PublicFlightSnapshot | null; surface?: boolean }) {
   const packet = snapshot?.packet ?? null
   const [selected, setSelected] = useState<string | null>(null)
   const [focusRequest, setFocusRequest] = useState(0)
@@ -5802,6 +5809,7 @@ export function PublicFlightView({ snapshot }: { snapshot: PublicFlightSnapshot 
   const destination = snapshot?.course?.destination
   const projected = useMemo<ShipContact | null>(() => destination ? { ...destination, className: 'Current destination', color: '#f3ce7d', status: 'Planned course', notes: '' } : null, [destination])
   const selectedContact = contacts.find(contact => contact.id === selected)
+  if (surface) return <main className="shipOsFullPage shipOsPublicFlight"><SurfaceNavigation publicView packet={packet} contacts={contacts} course={snapshot?.course} connected={Boolean(snapshot?.connected)} /></main>
   return <main className="shipOsFullPage shipOsNavigationExperience shipOsPublicFlight">
     {!packet ? <p className="betaNotice">Waiting for the first broadcast. No ship position or flight readings are assumed.</p> : <>
       <section className="betaTelemetryCommandBar" aria-label="Public flight readings">
@@ -10142,7 +10150,8 @@ export function ShipOSPage({
   const renderArmada = (management = false) => <ArmadaPanel worldId={worldId || ''} observations={fleetFeed.observations} now={fleetFeed.now} error={fleetFeed.error} eligibleCount={fleetFeed.snapshot?.eligibleCount} state={armadaState} setState={setArmadaState} people={covenantState.people} quarters={quarters} selectedId={management ? undefined : telemetryFocusId} onSelect={management ? undefined : refocusTelemetry} points={plannerPoints} readOnly={readOnly || !worldId || (Boolean(lastTelemetryPacket?.worldId) && lastTelemetryPacket?.worldId !== worldId)} management={management} onHail={isHostedTelemetry ? undefined : signalFleetVessel} />
   return (
     <main className={`shipOsFullPage${isNavigationExperience ? ' shipOsNavigationExperience' : ''}`} style={shipOsDisplayStyle}>
-      {isNavigationExperience && <>
+      {experience === 'surface' && <SurfaceNavigation packet={lastTelemetryPacket} contacts={visibleContacts} course={sharedNavigation.plan} connected={isHostedTelemetry ? telemetryLive && !bridgeError : !bridgeError} />}
+      {isNavigationExperience && experience !== 'surface' && <>
       {isFleetExperience && renderArmada()}
       {!isNavigationExperience && <header className="shipOsTopBar">
         <div>

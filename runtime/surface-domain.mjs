@@ -1,0 +1,117 @@
+// Generated from src/surface.ts by pnpm schema. Do not edit.
+export const SURFACE_SPACING = 250;
+export const SURFACE_CELL_LIMIT = 256;
+export const SURFACE_VIEW_LIMIT = 4096;
+export const surfaceKey = (cell) => `${cell.face}:${cell.i}:${cell.j}`;
+export const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+export const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
+export const mul = (a, n) => ({ x: a.x * n, y: a.y * n, z: a.z * n });
+export const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+export const length = (a) => Math.hypot(a.x, a.y, a.z);
+export const unit = (a) => { const size = length(a); return size > 1e-8 && Number.isFinite(size) ? mul(a, 1 / size) : null; };
+export const cross = (a, b) => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
+export const isSurfacePosition = (value) => !!value && ['x', 'y', 'z'].every(key => typeof value[key] === 'number' && Number.isFinite(value[key]) && Math.abs(value[key]) <= 1e12);
+// Cube faces avoid longitude wrapping and polar singularities in persistent cell keys.
+export function surfaceDirection(face, i, j, divisions) {
+    const u = -1 + 2 * i / divisions, v = -1 + 2 * j / divisions;
+    const faces = [{ x: 1, y: u, z: v }, { x: -1, y: u, z: v }, { x: u, y: 1, z: v }, { x: u, y: -1, z: v }, { x: u, y: v, z: 1 }, { x: u, y: v, z: -1 }];
+    return unit(faces[face]);
+}
+export function surfaceIndex(direction, divisions) {
+    const a = [Math.abs(direction.x), Math.abs(direction.y), Math.abs(direction.z)];
+    const axis = a[0] >= a[1] && a[0] >= a[2] ? 0 : a[1] >= a[2] ? 1 : 2;
+    const dominant = a[axis];
+    if (dominant < 1e-8 || !Number.isFinite(dominant))
+        throw Error('Surface direction is unavailable.');
+    const face = axis * 2 + ([direction.x, direction.y, direction.z][axis] < 0 ? 1 : 0);
+    const u = (axis === 0 ? direction.y : direction.x) / dominant;
+    const v = (axis === 2 ? direction.y : direction.z) / dominant;
+    return { face, i: Math.max(0, Math.min(divisions, Math.round((u + 1) * divisions / 2))), j: Math.max(0, Math.min(divisions, Math.round((v + 1) * divisions / 2))) };
+}
+export function surfaceBasis(planet, position, forward, headingUp = false) {
+    const up = unit(sub(position, planet.center));
+    if (!up)
+        return null;
+    const northAxis = Math.abs(up.y) > 0.999 ? { x: 0, y: 0, z: -1 } : { x: 0, y: 1, z: 0 };
+    const north = unit(sub(northAxis, mul(up, dot(northAxis, up))));
+    const ahead = headingUp && forward ? unit(sub(forward, mul(up, dot(forward, up)))) || north : north;
+    const right = unit(cross(ahead, up));
+    return { up, north, ahead, right };
+}
+export function surfaceProject(point, center, basis) {
+    const delta = sub(point, center);
+    return { x: dot(delta, basis.right), y: -dot(delta, basis.ahead) };
+}
+export const surfaceHeight = (planet, point) => length(sub(point, planet.center)) - planet.radius;
+export const surfaceFresh = (cell, now, connected) => connected && now - Date.parse(cell.sampledAt) >= -5000 && now - Date.parse(cell.sampledAt) < 30000;
+export function validateSurfaceSurvey(value, packet) {
+    const fail = () => { throw Object.assign(Error('Invalid surface survey. No terrain was saved.'), { status: 400 }); };
+    const object = (item) => !!item && typeof item === 'object' && !Array.isArray(item);
+    const only = (item, keys) => Object.keys(item).every(key => keys.includes(key));
+    if (!object(value) || !only(value, ['version', 'planet', 'status', 'cells']) || value.version !== 1 || !['surveying', 'standby-high-altitude'].includes(String(value.status)) || !/^[A-Za-z0-9_-]{8,80}$/.test(packet.worldId || '') || !Number.isFinite(Date.parse(packet.stamp || '')))
+        return fail();
+    const p = value.planet;
+    if (!object(p) || !only(p, ['id', 'name', 'center', 'radius', 'divisions']) || !/^se-planet--?\d{1,20}$/.test(String(p.id)) || typeof p.name !== 'string' || !p.name.trim() || p.name.length > 120 || /[\x00-\x1f\x7f]/.test(p.name) || !isSurfacePosition(p.center) || !only(p.center, ['x', 'y', 'z']) || typeof p.radius !== 'number' || !Number.isFinite(p.radius) || p.radius < 100 || p.radius > 1e7 || p.divisions !== Math.ceil(2 * p.radius / SURFACE_SPACING))
+        return fail();
+    if (!Array.isArray(value.cells) || value.cells.length > SURFACE_CELL_LIMIT)
+        return fail();
+    const seen = new Set(), planet = p;
+    for (const raw of value.cells) {
+        if (!object(raw) || !only(raw, ['face', 'i', 'j', 'x', 'y', 'z', 'source', 'sampledAt']) || !isSurfacePosition(raw))
+            return fail();
+        const cell = raw;
+        if (!Number.isSafeInteger(cell.face) || cell.face < 0 || cell.face > 5 || !Number.isSafeInteger(cell.i) || cell.i < 0 || cell.i > planet.divisions || !Number.isSafeInteger(cell.j) || cell.j < 0 || cell.j > planet.divisions || !['model', 'physics'].includes(cell.source) || typeof cell.sampledAt !== 'string')
+            return fail();
+        const at = Date.parse(cell.sampledAt), distance = length(sub(cell, planet.center));
+        if (!Number.isFinite(at) || at > Date.parse(packet.stamp) + 5000 || at < Date.UTC(2000, 0, 1) || distance < planet.radius * 0.5 || distance > planet.radius * 1.5)
+            return fail();
+        // A nearest-surface query can move slightly sideways on a slope. Reject unrelated points.
+        if (length(sub(mul(unit(sub(cell, planet.center)), planet.radius), mul(surfaceDirection(cell.face, cell.i, cell.j, planet.divisions), planet.radius))) > SURFACE_SPACING * 2)
+            return fail();
+        const key = surfaceKey(cell);
+        if (seen.has(key))
+            return fail();
+        seen.add(key);
+    }
+    return value;
+}
+export function surfaceTriangles(cells) {
+    const lookup = new Map(cells.map(cell => [surfaceKey(cell), cell])), triangles = [];
+    for (const a of cells) {
+        const b = lookup.get(`${a.face}:${a.i + 1}:${a.j}`), c = lookup.get(`${a.face}:${a.i}:${a.j + 1}`), d = lookup.get(`${a.face}:${a.i + 1}:${a.j + 1}`);
+        // Never interpolate across missing samples, planet faces, or uncharted holes.
+        if (b && c && d) {
+            triangles.push([a, b, c], [b, d, c]);
+        }
+    }
+    return triangles;
+}
+export function contourSegment(triangle, planet, height) {
+    const points = [];
+    for (let i = 0; i < 3; i++) {
+        const a = triangle[i], b = triangle[(i + 1) % 3], ha = surfaceHeight(planet, a), hb = surfaceHeight(planet, b);
+        if ((ha <= height && hb > height) || (hb <= height && ha > height))
+            points.push(add(a, mul(sub(b, a), (height - ha) / (hb - ha))));
+    }
+    return points;
+}
+// Barycentric interpolation only inside a complete sampled triangle. Missing is null, not zero.
+export function surfaceProfile(triangles, planet, position, forward, range = 2000) {
+    const basis = surfaceBasis(planet, position, forward, true);
+    if (!basis)
+        return [];
+    const projected = triangles.map(triangle => ({ triangle, points: triangle.map(point => surfaceProject(point, position, basis)) }));
+    return Array.from({ length: 41 }, (_, index) => {
+        const ahead = index * range / 40, q = { x: 0, y: -ahead };
+        for (const { triangle, points: [a, b, c] } of projected) {
+            const denominator = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y);
+            if (Math.abs(denominator) < 1e-6)
+                continue;
+            const u = ((b.y - c.y) * (q.x - c.x) + (c.x - b.x) * (q.y - c.y)) / denominator;
+            const v = ((c.y - a.y) * (q.x - c.x) + (a.x - c.x) * (q.y - c.y)) / denominator, w = 1 - u - v;
+            if (u >= -1e-6 && v >= -1e-6 && w >= -1e-6)
+                return { ahead, height: surfaceHeight(planet, triangle[0]) * u + surfaceHeight(planet, triangle[1]) * v + surfaceHeight(planet, triangle[2]) * w };
+        }
+        return { ahead, height: null };
+    });
+}

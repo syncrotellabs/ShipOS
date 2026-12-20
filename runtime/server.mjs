@@ -14,6 +14,8 @@ import { gameCommandHelp, isHelpRequest } from './command-reference.mjs'
 import { createNavigationStore, navigationEnvelope, navigationFileName, serializeNavigation, validateNavigationPlan, validNavigationWorld } from './navigation.mjs'
 import { createMissionRelay } from './mission-relay.mjs'
 import { createFleetStore, validateArmadaState } from './armada.mjs'
+import { createSurfaceStore } from './surface.mjs'
+import { validateSurfaceSurvey } from './surface-domain.mjs'
 import { technicalChatPrompt, technicalChatText, missionCommsContext, createCommsLog } from './comms.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -86,6 +88,7 @@ export function validatePacket(packet) {
   }
   if (packet.worldId !== undefined && !/^[a-zA-Z0-9_-]{8,80}$/.test(packet.worldId)) throw fail(400, 'Invalid world identity.')
   if (packet.bedScan !== undefined) validateBedScan(packet.bedScan, packet)
+  if (packet.surfaceSurvey !== undefined) validateSurfaceSurvey(packet.surfaceSurvey, packet)
   if (JSON.stringify(packet).length > 2_000_000) throw fail(413, 'Telemetry packet is too large.')
   return packet
 }
@@ -125,6 +128,8 @@ export async function createShipOsServer(options = {}) {
   const navigation = createNavigationStore(db, 'local')
   const beds = createBedStore(db)
   const fleetStore = createFleetStore(db)
+  const surfaceStore = createSurfaceStore(db)
+  const surfaceRelayCursors = new Map()
   // Backfill only retained, already-validated telemetry; no game actions or new live claims.
   if (!db.prepare('SELECT 1 FROM fleet_observations LIMIT 1').get()) for (const row of db.prepare('SELECT packet FROM packets ORDER BY id').all()) fleetStore.observe(JSON.parse(row.packet))
   const aiSettings = () => {
@@ -292,7 +297,7 @@ export async function createShipOsServer(options = {}) {
   }
   const missionSync = createMissionRelay({ getSetting, setSetting, readLocal: worldState, writeLocal: updateState, relaySettings, fetch: relayFetch, validateState, dataDir })
   const status = () => ({
-    version: '0.2.0-beta.23', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
+    version: '0.2.0-beta.24', mode: 'Local single-player', worldId: activeWorld, worldName: worldState().name, uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
     telemetry: { connected: Boolean(latest) && Date.now() - Date.parse(latest.stamp) < 15_000, stamp: latest?.stamp ?? null, accepted, rejected, error: lastError, watchFile, stableWorldIdentity: Boolean(latest?.worldId) },
     sharing: { enabled: Boolean(lanServer), address: lanAddress, url: lanAddress ? `http://${lanAddress}:${localPort}/` : null, addresses: addresses() },
     ai: aiSettings(),
@@ -550,6 +555,8 @@ export async function createShipOsServer(options = {}) {
     const relay = relaySettings()
     if (!relay.enabled || !relayPendingPacket || relayBusy || stopped || Date.now() < relayNextAttemptAt) return
     const packet = relayPendingPacket
+    const surfaceRelayKey = `${digest(relay.token)}:${packet.worldId}:${packet.surfaceSurvey?.planet.id || ''}`
+    const surfaceBatch = surfaceStore.relayBatch(packet, surfaceRelayCursors.get(surfaceRelayKey) || 0)
     const generation = relayGeneration
     relayBusy = true
     relayController = new AbortController()
@@ -561,12 +568,14 @@ export async function createShipOsServer(options = {}) {
           'Content-Type': 'application/json',
           'X-ShipOS-Relay': 'telemetry-v1',
         },
-        body: JSON.stringify(packet),
+        body: JSON.stringify(surfaceBatch.packet),
         signal: AbortSignal.any([relayController.signal, AbortSignal.timeout(10_000)]),
       })
       const result = await response.json().catch(() => ({}))
       if (stopped || generation !== relayGeneration) return
       if (!response.ok) throw Error(result.error || `Hosted relay returned HTTP ${response.status}.`)
+      surfaceRelayCursors.set(surfaceRelayKey, surfaceBatch.cursor)
+      if (surfaceRelayCursors.size > 128) surfaceRelayCursors.delete(surfaceRelayCursors.keys().next().value)
       if (relayPendingPacket === packet) relayPendingPacket = null
       relayLastSuccessAt = new Date().toISOString()
       relayError = ''
@@ -593,6 +602,7 @@ export async function createShipOsServer(options = {}) {
     if (fingerprint === lastFingerprint) return false
     // Never turn a delayed packet into a newer position within the same game session.
     if (latest?.sessionId === packet.sessionId && latest?.worldId === packet.worldId && Date.parse(packet.stamp) < Date.parse(latest.stamp)) return false
+    surfaceStore.observe(packet)
     ensureWorld(id, String(packet.worldName || 'Star System — awaiting world identity').slice(0, 120))
     if (activeWorld !== id) {
       missionSync.invalidate()
@@ -792,6 +802,11 @@ export async function createShipOsServer(options = {}) {
           const worldId = url.searchParams.get('worldId')
           if (worldId !== activeWorld) throw fail(409, 'The game world changed. Reload the fleet register.')
           return json(res, 200, fleetStore.read(worldId, latest))
+        }
+        if (route === '/api/surface' && req.method === 'GET') {
+          if (url.searchParams.get('worldId') !== activeWorld) throw fail(409, 'The surface survey world changed. Reload this view.')
+          const recorded = latest || (() => { const row = db.prepare('SELECT packet FROM packets WHERE worldId=? ORDER BY id DESC LIMIT 1').get(activeWorld); return row ? JSON.parse(row.packet) : null })()
+          return json(res, 200, surfaceStore.read(activeWorld, recorded))
         }
         if (route === '/api/telemetry/history' && req.method === 'GET') return json(res, 200, db.prepare('SELECT packet FROM packets WHERE worldId=? ORDER BY id DESC LIMIT 1000').all(activeWorld).map(row => JSON.parse(row.packet)))
         if (route === '/api/ai/models' && req.method === 'GET') {

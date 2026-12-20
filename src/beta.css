@@ -7,13 +7,13 @@ button:disabled, fieldset:disabled { opacity: .5; cursor: not-allowed; }
 button:hover:not(:disabled) { border-color: #76dbbf; background: #17332f; }
 button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #9aebd0; outline-offset: 4px; }
 a { color: #97e7cb; }
-.betaHeader { display: flex; align-items: center; gap: 38px; padding: 22px 32px; border-bottom: 1px solid #263940; background: #0b141b; }
+.betaHeader { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 22px 32px; border-bottom: 1px solid #263940; background: #0b141b; }
 .betaBrand { color: #eff8f8; font: 700 29px/1 var(--shipos-tech-font); text-decoration: none; letter-spacing: 2px; display: flex; align-items: center; }
 .betaBrand > .betaBrandAccent { color: #7fe1c0; }
 .betaBrandMeta { display: grid; gap: 1px; margin-left: 13px; border-left: 1px solid #45616a; padding-left: 13px; color: #90aab4; white-space: nowrap; }
 .betaBrandMeta small { font-size: 9px; line-height: 1.45; letter-spacing: 1px; }
 .betaBrandMeta small:last-child { color: #b8cbd1; }
-.betaHeader nav { display: flex; gap: 8px; }
+.betaHeader nav { display: flex; flex-wrap: wrap; gap: 8px; }
 .betaModDownload { color: #baffdf; border: 1px solid #406454; border-radius: 6px; padding: 9px 12px; text-decoration: none; white-space: nowrap; }
 .betaHeaderDownloads { display: flex; gap: 8px; flex-wrap: wrap; font-size: 14px; }
 .betaHeader:has(.betaHeaderDownloads) { flex-wrap: wrap; gap: 20px; }

@@ -2420,6 +2420,140 @@
           {
             "type": "object",
             "fields": {
+              "surfaceProtocol": {
+                "type": "number",
+                "optional": true
+              },
+              "surfaceScope": {
+                "type": "string",
+                "optional": true
+              },
+              "surfacePlanetId": {
+                "type": "string",
+                "optional": true
+              },
+              "surfaceStatus": {
+                "type": "string",
+                "optional": true
+              },
+              "surfaceSurvey": {
+                "type": "object",
+                "fields": {
+                  "version": {
+                    "literal": 1,
+                    "optional": false
+                  },
+                  "planet": {
+                    "type": "object",
+                    "fields": {
+                      "id": {
+                        "type": "string",
+                        "optional": false
+                      },
+                      "name": {
+                        "type": "string",
+                        "optional": false
+                      },
+                      "center": {
+                        "type": "object",
+                        "fields": {
+                          "x": {
+                            "type": "number",
+                            "optional": false
+                          },
+                          "y": {
+                            "type": "number",
+                            "optional": false
+                          },
+                          "z": {
+                            "type": "number",
+                            "optional": false
+                          }
+                        },
+                        "optional": false
+                      },
+                      "radius": {
+                        "type": "number",
+                        "optional": false
+                      },
+                      "divisions": {
+                        "type": "number",
+                        "optional": false
+                      }
+                    },
+                    "optional": false
+                  },
+                  "status": {
+                    "any": [
+                      {
+                        "literal": "surveying"
+                      },
+                      {
+                        "literal": "standby-high-altitude"
+                      }
+                    ],
+                    "optional": false
+                  },
+                  "cells": {
+                    "type": "array",
+                    "item": {
+                      "all": [
+                        {
+                          "type": "object",
+                          "fields": {
+                            "x": {
+                              "type": "number",
+                              "optional": false
+                            },
+                            "y": {
+                              "type": "number",
+                              "optional": false
+                            },
+                            "z": {
+                              "type": "number",
+                              "optional": false
+                            }
+                          }
+                        },
+                        {
+                          "type": "object",
+                          "fields": {
+                            "face": {
+                              "type": "number",
+                              "optional": false
+                            },
+                            "i": {
+                              "type": "number",
+                              "optional": false
+                            },
+                            "j": {
+                              "type": "number",
+                              "optional": false
+                            },
+                            "source": {
+                              "any": [
+                                {
+                                  "literal": "model"
+                                },
+                                {
+                                  "literal": "physics"
+                                }
+                              ],
+                              "optional": false
+                            },
+                            "sampledAt": {
+                              "type": "string",
+                              "optional": false
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "optional": false
+                  }
+                },
+                "optional": true
+              },
               "crewSupport": {
                 "type": "object",
                 "fields": {
@@ -3257,6 +3391,140 @@
                     {
                       "type": "object",
                       "fields": {
+                        "surfaceProtocol": {
+                          "type": "number",
+                          "optional": true
+                        },
+                        "surfaceScope": {
+                          "type": "string",
+                          "optional": true
+                        },
+                        "surfacePlanetId": {
+                          "type": "string",
+                          "optional": true
+                        },
+                        "surfaceStatus": {
+                          "type": "string",
+                          "optional": true
+                        },
+                        "surfaceSurvey": {
+                          "type": "object",
+                          "fields": {
+                            "version": {
+                              "literal": 1,
+                              "optional": false
+                            },
+                            "planet": {
+                              "type": "object",
+                              "fields": {
+                                "id": {
+                                  "type": "string",
+                                  "optional": false
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "optional": false
+                                },
+                                "center": {
+                                  "type": "object",
+                                  "fields": {
+                                    "x": {
+                                      "type": "number",
+                                      "optional": false
+                                    },
+                                    "y": {
+                                      "type": "number",
+                                      "optional": false
+                                    },
+                                    "z": {
+                                      "type": "number",
+                                      "optional": false
+                                    }
+                                  },
+                                  "optional": false
+                                },
+                                "radius": {
+                                  "type": "number",
+                                  "optional": false
+                                },
+                                "divisions": {
+                                  "type": "number",
+                                  "optional": false
+                                }
+                              },
+                              "optional": false
+                            },
+                            "status": {
+                              "any": [
+                                {
+                                  "literal": "surveying"
+                                },
+                                {
+                                  "literal": "standby-high-altitude"
+                                }
+                              ],
+                              "optional": false
+                            },
+                            "cells": {
+                              "type": "array",
+                              "item": {
+                                "all": [
+                                  {
+                                    "type": "object",
+                                    "fields": {
+                                      "x": {
+                                        "type": "number",
+                                        "optional": false
+                                      },
+                                      "y": {
+                                        "type": "number",
+                                        "optional": false
+                                      },
+                                      "z": {
+                                        "type": "number",
+                                        "optional": false
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "type": "object",
+                                    "fields": {
+                                      "face": {
+                                        "type": "number",
+                                        "optional": false
+                                      },
+                                      "i": {
+                                        "type": "number",
+                                        "optional": false
+                                      },
+                                      "j": {
+                                        "type": "number",
+                                        "optional": false
+                                      },
+                                      "source": {
+                                        "any": [
+                                          {
+                                            "literal": "model"
+                                          },
+                                          {
+                                            "literal": "physics"
+                                          }
+                                        ],
+                                        "optional": false
+                                      },
+                                      "sampledAt": {
+                                        "type": "string",
+                                        "optional": false
+                                      }
+                                    }
+                                  }
+                                ]
+                              },
+                              "optional": false
+                            }
+                          },
+                          "optional": true
+                        },
                         "crewSupport": {
                           "type": "object",
                           "fields": {
@@ -3876,6 +4144,140 @@
             {
               "type": "object",
               "fields": {
+                "surfaceProtocol": {
+                  "type": "number",
+                  "optional": true
+                },
+                "surfaceScope": {
+                  "type": "string",
+                  "optional": true
+                },
+                "surfacePlanetId": {
+                  "type": "string",
+                  "optional": true
+                },
+                "surfaceStatus": {
+                  "type": "string",
+                  "optional": true
+                },
+                "surfaceSurvey": {
+                  "type": "object",
+                  "fields": {
+                    "version": {
+                      "literal": 1,
+                      "optional": false
+                    },
+                    "planet": {
+                      "type": "object",
+                      "fields": {
+                        "id": {
+                          "type": "string",
+                          "optional": false
+                        },
+                        "name": {
+                          "type": "string",
+                          "optional": false
+                        },
+                        "center": {
+                          "type": "object",
+                          "fields": {
+                            "x": {
+                              "type": "number",
+                              "optional": false
+                            },
+                            "y": {
+                              "type": "number",
+                              "optional": false
+                            },
+                            "z": {
+                              "type": "number",
+                              "optional": false
+                            }
+                          },
+                          "optional": false
+                        },
+                        "radius": {
+                          "type": "number",
+                          "optional": false
+                        },
+                        "divisions": {
+                          "type": "number",
+                          "optional": false
+                        }
+                      },
+                      "optional": false
+                    },
+                    "status": {
+                      "any": [
+                        {
+                          "literal": "surveying"
+                        },
+                        {
+                          "literal": "standby-high-altitude"
+                        }
+                      ],
+                      "optional": false
+                    },
+                    "cells": {
+                      "type": "array",
+                      "item": {
+                        "all": [
+                          {
+                            "type": "object",
+                            "fields": {
+                              "x": {
+                                "type": "number",
+                                "optional": false
+                              },
+                              "y": {
+                                "type": "number",
+                                "optional": false
+                              },
+                              "z": {
+                                "type": "number",
+                                "optional": false
+                              }
+                            }
+                          },
+                          {
+                            "type": "object",
+                            "fields": {
+                              "face": {
+                                "type": "number",
+                                "optional": false
+                              },
+                              "i": {
+                                "type": "number",
+                                "optional": false
+                              },
+                              "j": {
+                                "type": "number",
+                                "optional": false
+                              },
+                              "source": {
+                                "any": [
+                                  {
+                                    "literal": "model"
+                                  },
+                                  {
+                                    "literal": "physics"
+                                  }
+                                ],
+                                "optional": false
+                              },
+                              "sampledAt": {
+                                "type": "string",
+                                "optional": false
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      "optional": false
+                    }
+                  },
+                  "optional": true
+                },
                 "crewSupport": {
                   "type": "object",
                   "fields": {
@@ -4713,6 +5115,140 @@
                       {
                         "type": "object",
                         "fields": {
+                          "surfaceProtocol": {
+                            "type": "number",
+                            "optional": true
+                          },
+                          "surfaceScope": {
+                            "type": "string",
+                            "optional": true
+                          },
+                          "surfacePlanetId": {
+                            "type": "string",
+                            "optional": true
+                          },
+                          "surfaceStatus": {
+                            "type": "string",
+                            "optional": true
+                          },
+                          "surfaceSurvey": {
+                            "type": "object",
+                            "fields": {
+                              "version": {
+                                "literal": 1,
+                                "optional": false
+                              },
+                              "planet": {
+                                "type": "object",
+                                "fields": {
+                                  "id": {
+                                    "type": "string",
+                                    "optional": false
+                                  },
+                                  "name": {
+                                    "type": "string",
+                                    "optional": false
+                                  },
+                                  "center": {
+                                    "type": "object",
+                                    "fields": {
+                                      "x": {
+                                        "type": "number",
+                                        "optional": false
+                                      },
+                                      "y": {
+                                        "type": "number",
+                                        "optional": false
+                                      },
+                                      "z": {
+                                        "type": "number",
+                                        "optional": false
+                                      }
+                                    },
+                                    "optional": false
+                                  },
+                                  "radius": {
+                                    "type": "number",
+                                    "optional": false
+                                  },
+                                  "divisions": {
+                                    "type": "number",
+                                    "optional": false
+                                  }
+                                },
+                                "optional": false
+                              },
+                              "status": {
+                                "any": [
+                                  {
+                                    "literal": "surveying"
+                                  },
+                                  {
+                                    "literal": "standby-high-altitude"
+                                  }
+                                ],
+                                "optional": false
+                              },
+                              "cells": {
+                                "type": "array",
+                                "item": {
+                                  "all": [
+                                    {
+                                      "type": "object",
+                                      "fields": {
+                                        "x": {
+                                          "type": "number",
+                                          "optional": false
+                                        },
+                                        "y": {
+                                          "type": "number",
+                                          "optional": false
+                                        },
+                                        "z": {
+                                          "type": "number",
+                                          "optional": false
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "type": "object",
+                                      "fields": {
+                                        "face": {
+                                          "type": "number",
+                                          "optional": false
+                                        },
+                                        "i": {
+                                          "type": "number",
+                                          "optional": false
+                                        },
+                                        "j": {
+                                          "type": "number",
+                                          "optional": false
+                                        },
+                                        "source": {
+                                          "any": [
+                                            {
+                                              "literal": "model"
+                                            },
+                                            {
+                                              "literal": "physics"
+                                            }
+                                          ],
+                                          "optional": false
+                                        },
+                                        "sampledAt": {
+                                          "type": "string",
+                                          "optional": false
+                                        }
+                                      }
+                                    }
+                                  ]
+                                },
+                                "optional": false
+                              }
+                            },
+                            "optional": true
+                          },
                           "crewSupport": {
                             "type": "object",
                             "fields": {

@@ -1,6 +1,6 @@
 # ShipOS local telemetry mod
 
-## Antenna fleet identity (mod 2026.12.19.1)
+## Antenna fleet identity (mod 2026.12.20.1)
 
 Place `[ShipOS]` in the block name of a radio or laser antenna physically on the grid to keep it enrolled even when the game resets the grid's name to `Subgrid`. Radio HUD text provides its display name; a laser antenna uses its block name. Meaningful tagged grid names still take precedence. See **Tagged friendly fleet** below for examples and selection rules. Install the updated mod with the game closed, then reload the world. No new collector protocol is required.
 
@@ -34,7 +34,7 @@ Nearby grids now use Space Engineers' own per-block ownership relationship (`Own
 
 Each grid contact includes the IFF source and sampled block counts in telemetry for diagnosis. ShipOS inspects at most 1,024 evenly sampled block entities per grid and caches the result for the current packet. Unowned grids remain neutral. Names, antenna text, and manually assigned ShipOS factions never promote a contact to hostile automatically.
 
-Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.19.1`.
+Reload the world after updating the mod. The Telemetry diagnostics panel should report mod `2026.12.20.1`.
 
 ## ShipOS LCD commands (mod 2026.12.17.5)
 

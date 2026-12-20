@@ -67,7 +67,12 @@ test('downloads contain the current full mod, collector dependency, guides and r
         assert.ok(files.get('install-shipos-local-telemetry-mod.cmd').includes('ShipOSDamage.cs'))
         assert.ok(files.get(prefix + 'ShipOSFleetIdentity.cs').includes('radio.HudText'))
         assert.ok(files.get('install-shipos-local-telemetry-mod.cmd').includes('ShipOSFleetIdentity.cs'))
-        assert.equal(files.size, 15)
+        for (const name of ['ShipOSSurface.cs','ShipOSSurfaceGrid.cs']) {
+          assert.ok(files.has(prefix + name))
+          assert.ok(files.get('install-shipos-local-telemetry-mod.cmd').includes(name))
+        }
+        assert.ok(files.has('docs/SURFACE_NAVIGATION.md'))
+        assert.equal(files.size, 18)
       }
     }
     assert.equal(manifest.artifacts[0].sha256, manifest.artifacts[2].sha256)

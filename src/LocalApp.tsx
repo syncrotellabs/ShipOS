@@ -22,7 +22,7 @@ type BridgeDevice = { id: string; label: string; createdAt: string; lastSeenAt: 
 type NewBridge = BridgeDevice & { token: string; bridgeUrl: string }
 type TerminalMessage = { id: string; role: 'user' | 'assistant'; content: string }
 type TerminalReply = { reply: string; providerName: string; modelName: string; createdAt: string }
-const fallbackVersion = '0.2.0-beta.23'
+const fallbackVersion = '0.2.0-beta.24'
 const gamePcSetupCommand = `git clone https://github.com/syncrotellabs/ShipOS.git
 cd ShipOS
 & .\\public\\shipos\\addons\\shipos-local-telemetry-mod\\install-shipos-local-telemetry-mod.cmd`
@@ -245,7 +245,7 @@ function LocalSettings({ session, status, openedWorldId, refresh }: { session: L
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS displays</h3>
       <p>Name an LCD with <code>[SHIPOS]</code> and put <code>navigation</code> or <code>location</code> on the first line of Custom Data. An active flight path shows the destination, current-to-target coordinates, remaining distance and cruise ETA. Clear the route to return to XYZ coordinates. Use <code>coordinates</code> to keep a panel on XYZ only.</p>
-      <p className="betaMuted">Update the Windows collector and mod 2026.12.19.1, then save and reload the world. Navigation is display-only and needs the connected collector (or same-PC ShipOS host), not AI. ETA assumes constant planned cruise speed and excludes acceleration, braking and obstacles. A lost connection is marked LAST KNOWN / LINK STALE.</p>
+      <p className="betaMuted">Update the Windows collector and mod 2026.12.20.1, then save and reload the world. Navigation is display-only and needs the connected collector (or same-PC ShipOS host), not AI. ETA assumes constant planned cruise speed and excludes acceleration, braking and obstacles. A lost connection is marked LAST KNOWN / LINK STALE.</p>
     </section>
     <section className="betaSettingsSection"><h3>In-game ShipOS comms</h3>
       <p>Opt in to a local chat bridge between the bundled Space Engineers mod and your configured Ollama model. In game, type <code>/shipos status</code>, <code>/shipos &lt;message&gt;</code>, or <code>@ShipOS &lt;message&gt;</code>. Replies appear as ShipOS chat messages.</p>
@@ -294,7 +294,7 @@ export function App() {
   const [ready, setReady] = useState<{ session: LocalSession; world: WorldState } | null>(null)
   const [error, setError] = useState('')
   const [status, setStatus] = useState<Status | null>(null)
-  const [page, setPage] = useState<'telemetry' | 'story' | 'fleet'>(() => { const page = new URLSearchParams(location.search).get('page'); return page === 'story' || page === 'fleet' ? page : 'telemetry' })
+  const [page, setPage] = useState<'telemetry' | 'story' | 'fleet' | 'surface'>(() => { const page = new URLSearchParams(location.search).get('page'); return page === 'story' || page === 'fleet' || page === 'surface' ? page : 'telemetry' })
   const [terminalOpen, setTerminalOpen] = useState(false)
   const [comms, setComms] = useState<{ recipientId?: string } | null>(null)
   const [commsContext, setCommsContext] = useState<{ recipientId?: string; recipientRequestId?: string; incomingDraft?: { id: string; text: string } }>({})
@@ -326,12 +326,12 @@ export function App() {
   }, [])
   const worldLabel = status?.worldName || ready?.world.name || 'Star System — awaiting world identity'
   return <>
-    <header className={`betaHeader${page !== 'story' ? ' telemetry' : ''}`}><a href="/" className="betaBrand" aria-label={`ShipOS local beta version ${status?.version || fallbackVersion}; ${worldLabel}`}>SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>LOCAL BETA · v{status?.version || fallbackVersion}</small><small>{worldLabel}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'fleet' ? 'page' : undefined} onClick={() => setPage('fleet')}>Fleet telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Covenant</button>{ready?.session.role === 'admin' && <button aria-expanded={Boolean(comms)} onClick={() => { setTerminalOpen(false); setComms(current => current ? null : {}) }}>Comms</button>}</nav><button type="button" className="betaTerminalToggle" aria-label="Toggle AI terminal" aria-expanded={terminalOpen} title="AI terminal · press the tilde key" onClick={() => setTerminalOpen(current => !current)}>~</button><span className={`betaConnection ${status?.telemetry.connected ? 'live' : ''}`}>{status?.telemetry.connected ? 'Game connected' : 'Waiting / stale'}</span></header>
+    <header className={`betaHeader${page !== 'story' ? ' telemetry' : ''}`}><a href="/" className="betaBrand" aria-label={`ShipOS local beta version ${status?.version || fallbackVersion}; ${worldLabel}`}>SHIP<span className="betaBrandAccent">OS</span><span className="betaBrandMeta"><small>LOCAL BETA · v{status?.version || fallbackVersion}</small><small>{worldLabel}</small></span></a><nav aria-label="Main pages"><button aria-current={page === 'telemetry' ? 'page' : undefined} onClick={() => setPage('telemetry')}>Telemetry</button><button aria-current={page === 'surface' ? 'page' : undefined} onClick={() => setPage('surface')}>Surface navigation</button><button aria-current={page === 'fleet' ? 'page' : undefined} onClick={() => setPage('fleet')}>Fleet telemetry</button><button aria-current={page === 'story' ? 'page' : undefined} onClick={() => setPage('story')}>Covenant</button>{ready?.session.role === 'admin' && <button aria-expanded={Boolean(comms)} onClick={() => { setTerminalOpen(false); setComms(current => current ? null : {}) }}>Comms</button>}</nav><button type="button" className="betaTerminalToggle" aria-label="Toggle AI terminal" aria-expanded={terminalOpen} title="AI terminal · press the tilde key" onClick={() => setTerminalOpen(current => !current)}>~</button><span className={`betaConnection ${status?.telemetry.connected ? 'live' : ''}`}>{status?.telemetry.connected ? 'Game connected' : 'Waiting / stale'}</span></header>
     {ready ? <>
       {page === 'story' && <div className="betaStatus"><span>{worldLabel}</span><span>{ready.session.role === 'editor' ? 'Paired play screen' : 'ShipOS host console'}</span><span>{missionSyncLabel(status?.missionSync)}</span></div>}
       {(!status?.telemetry.stableWorldIdentity || status.worldId !== ready.world.worldId) && <p className={`betaNotice${page === 'telemetry' ? ' telemetry' : ''}`}>{status?.worldId !== ready.world.worldId && status ? 'World changed. Reload to open its separate records.' : ready.world.worldId !== 'unassigned-world' ? 'Waiting for fresh game telemetry. Your last selected world’s records remain available; game actions stay disabled until the current world is confirmed.' : 'Waiting for stable world identity. Enable the bundled telemetry mod and reload your world. Until then, records belong to an unassigned local profile.'}</p>}
       {page === 'story' && <details className="betaConfiguration"><summary>Mission brief & long-term goal</summary><MissionStart viewer={false} /></details>}
-      <ShipOSPage readOnly={false} worldId={ready.world.worldId} experience={page === 'telemetry' ? 'navigation' : page === 'fleet' ? 'fleet' : 'console'}
+      <ShipOSPage readOnly={false} worldId={ready.world.worldId} experience={page === 'telemetry' ? 'navigation' : page === 'fleet' ? 'fleet' : page === 'surface' ? 'surface' : 'console'}
         configuration={<LocalSettings session={ready.session} status={status} openedWorldId={ready.world.worldId} refresh={refresh} />} />
     </> : <section className="betaMission"><h1>{error ? 'Let’s reconnect ShipOS' : 'Opening your local console…'}</h1><p>{error || 'Connecting to the helper on the ShipOS host.'}</p>{error && <><p>On a tablet, generate a fresh pairing QR on the ShipOS host. On that computer, launch ShipOS from its shortcut.</p><button onClick={() => window.location.reload()}>Retry</button></>}</section>}
     <footer className={`betaFooter${page === 'telemetry' ? ' telemetry' : ''}`}>Free & open source · MIT · No subscriptions · Local-first with optional secure telemetry relay</footer>
