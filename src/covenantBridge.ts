@@ -1,7 +1,7 @@
 import type { CrewMember, PassengerFile } from './ShipOSPage'
 import type { CovenantBed, CovenantContract, CovenantPerson, CovenantState } from './covenant'
-import { covenantPersonRelationships, validateCovenantState, COVENANT_LIMITS } from './covenant.ts'
-import { buildQuartersRows, type BedScan, type QuartersState } from './quarters.ts'
+import { allocateCovenantBeds, covenantPersonRelationships, validateCovenantState, COVENANT_LIMITS } from './covenant.ts'
+import { buildQuartersRows, saveBedAssignment, type BedScan, type QuartersBedRow, type QuartersReservation, type QuartersState } from './quarters.ts'
 
 function manuallyRegisteredAfter(person: CovenantPerson, contract: CovenantContract) {
   const registrationIndex = person.history.findLastIndex(event => event.kind === 'traveler')
@@ -120,18 +120,68 @@ export function recordCovenantTraveler(state: CovenantState, expectedPerson: Cov
 /** Saved quarters owners remain reserved, even if their profile has been removed. */
 export function covenantBeds(worldId: string, state: CovenantState, scans: BedScan[], quarters: QuartersState, now = Date.now()): CovenantBed[] {
   if (!state.vessel || state.vessel.worldId !== worldId) return []
-  return buildQuartersRows(worldId, scans, quarters).filter(row => row.shipId === state.vessel?.id).map(row => {
+  return covenantRowBeds(state, buildQuartersRows(worldId, scans, quarters).filter(row => row.shipId === state.vessel?.id), now)
+}
+
+function covenantRowBeds(state: CovenantState, rows: QuartersBedRow[], now: number): CovenantBed[] {
+  return rows.map(row => {
     const owner = row.assignment?.owner
     const person = owner && state.people.find(item => owner.kind === 'crew' ? item.crewId === owner.id : item.passengerId === owner.id)
     const age = now - Date.parse(row.scan?.scannedAt || '')
     return {
-      id: row.bed.id, designation: row.assignment?.designation || '',
+      id: row.bed.id, label: row.label, designation: row.assignment?.designation || '',
       ...(row.assignment?.passengerAvailable !== undefined ? { passengerAvailable: row.assignment.passengerAvailable } : {}),
       ...(owner ? { ownerPersonId: person?.id || `reserved-${owner.kind}-${owner.id}` } : {}),
       functional: row.bed.functional,
       confirmed: row.availability === 'detected' && Number.isFinite(age) && age >= -5000 && age < 60000,
     }
   })
+}
+
+export function covenantBedReservations(worldId: string, state: CovenantState): QuartersReservation[] {
+  if (!state.vessel || state.vessel.worldId !== worldId) return []
+  const shipId = state.vessel.id
+  return state.contracts.flatMap(contract => {
+    if (contract.status !== 'accepted' && contract.status !== 'aboard') return []
+    const status = contract.status
+    return contract.reservedBeds.map(reservation => {
+      const person = state.people.find(item => item.id === reservation.personId)
+      return { worldId, shipId, bedId: reservation.bedId, contractId: contract.id, personId: reservation.personId,
+        ...(person?.passengerId ? { owner: { kind: 'passenger' as const, id: person.passengerId } } : {}),
+        name: person?.name || 'Traveler', patient: contract.personIds.slice(0, contract.medicalBeds).includes(reservation.personId),
+        status, route: `${contract.originName} → ${contract.destinationName}` }
+    })
+  })
+}
+
+/** Explicit captain action for registered travelers outside active bookings.
+ * Booking berths stay route-scoped reservations, so delivery releases them.
+ */
+export function autoAssignCovenantTravelers(worldId: string, shipId: string, state: CovenantState, scans: BedScan[], quarters: QuartersState, passengers: PassengerFile[], now = Date.now()) {
+  if (!worldId || (state.vessel && state.vessel.worldId !== worldId) || (state.portraitCatalog && state.portraitCatalog.worldId !== worldId)) throw new Error('Open the matching game world before assigning travelers.')
+  const rows = buildQuartersRows(worldId, scans, quarters).filter(row => row.shipId === shipId)
+  const active = state.contracts.filter(contract => ['accepted', 'aboard'].includes(contract.status))
+  const occupiedPeople = new Set(active.flatMap(contract => contract.personIds))
+  const unavailable = new Set(active.flatMap(contract => contract.reservedBeds.map(item => item.bedId)))
+  const requests = state.people.flatMap(person => {
+    const file = passengers.find(item => item.id === person.passengerId)
+    if (!file || ['Delivered', 'Declined'].includes(file.status) || occupiedPeople.has(person.id)) return []
+    if (quarters.assignments.some(item => item.worldId === worldId && item.owner && (item.owner.kind === 'crew' ? item.owner.id === person.crewId : item.owner.id === person.passengerId))) return []
+    const patient = covenantPersonRelationships(state, person, passengers).patient
+    if (person.employment === 'hired' && !patient) return []
+    return [{ personId: person.id, designation: patient ? 'medical' as const : 'passenger' as const }]
+  })
+  const reservations = allocateCovenantBeds(requests, covenantRowBeds(state, rows, now), unavailable)
+  let next = quarters
+  const assigned = reservations.map(reservation => {
+    const row = rows.find(item => item.bed.id === reservation.bedId)!
+    const person = state.people.find(item => item.id === reservation.personId)!
+    const { sectionId: _oldSection, ...saved } = row.assignment!
+    next = saveBedAssignment(next, { ...saved, worldId, shipId, bed: row.bed,
+      ...(row.sectionId ? { sectionId: row.sectionId } : {}), owner: { kind: 'passenger', id: person.passengerId! } }, false)
+    return { ...reservation, name: person.name, label: row.label, overflow: row.assignment?.designation === 'crew' }
+  })
+  return { quarters: next, assigned, unplaced: requests.filter(request => !reservations.some(item => item.personId === request.personId)) }
 }
 
 export function crewProfileUpdate(person: CovenantPerson, member: CrewMember): CovenantPerson {

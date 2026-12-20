@@ -16,6 +16,9 @@
 #root .shipOsFullPage .covenant .quartersConfirmation { background: #ffe7b4; color: #624512; border: 2px solid #836421; }
 #root .shipOsFullPage .covenant .quartersBedSelect { display: flex; align-items: center; gap: 9px; }
 #root .shipOsFullPage .covenant .quartersBedSelect input { width: 21px; height: 21px; accent-color: #185c63; }
+#root .shipOsFullPage .covenant .quartersPassengerAvailability { background: #e1f4df; border: 2px solid #53745a; color: var(--cv-ink); }
+#root .shipOsFullPage .covenant .quartersPassengerAvailability > label { display: flex; align-items: center; gap: 10px; color: var(--cv-ink); }
+#root .shipOsFullPage .covenant .quartersPassengerAvailability input { width: 21px; height: 21px; flex: 0 0 21px; padding: 0; accent-color: #185c63; }
 #root .shipOsFullPage .covenant .covenantBerthContext { display: grid; gap: 13px; }
 #root .shipOsFullPage .covenant{ --shipos-ui-font-size: 18px; --shipos-ui-font-body: 18px; --shipos-ui-font-small: 15px; --shipos-ui-font-heading: 38px; --cv-ink: #172637; --cv-cream: #fff8e4; --cv-cyan: #6bd8e8; --cv-coral: #ff9986; --cv-yellow: #ffe274; --cv-mint: #bceac8; display: grid; gap: 24px; padding: 22px; border: 3px solid var(--cv-ink); border-radius: 14px; color: var(--cv-ink); background-color: #f6edce; background-image: radial-gradient(#17263712 .8px, transparent .8px); background-size: 8px 8px; font-size: 18px !important; line-height: 1.45; }
 #root .shipOsFullPage .covenant *, #root .shipOsFullPage .covenant *::before, #root .shipOsFullPage .covenant *::after{ box-sizing: border-box; }

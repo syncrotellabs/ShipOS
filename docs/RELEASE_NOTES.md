@@ -1,3 +1,13 @@
+# ShipOS 0.2.0-beta.26 — automatic berths and bigger personalities
+
+Date: 2026-12-20. Web/helper update; telemetry mod **2026.12.20.1** is unchanged. Refresh both local and hosted app tabs after updating.
+
+- Covenant bookings prefer Medical beds for patients and Passenger beds for other travelers, then use spare Crew bunks as shared overflow. Captain’s quarters, existing owners, stale/damaged beds and overlapping reservations stay protected. Medical work still requires a qualified hired doctor. Crew cards include **Available for overflow**, without changing their Crew designation.
+- **Quarters & care → Auto-assign passengers & patients** assigns eligible registered travelers outside bookings to suitable beds on the selected ship, with patients first for overflow. It preserves existing assignments, skips active bookings and closed traveler records, and reports any remaining capacity shortfall. The action saves once through the existing revisioned private synchronization; it does not run automatically on page load.
+- Active bookings appear on their reserved bed cards with traveler portraits, names, route and pickup/aboard status. These remain route-scoped reservations, released on completion/cancellation, not permanent owners or detected physical occupancy. Non-overlapping trips can reuse a bunk.
+- Covenant contact-card portraits grow from 112 to 168 px, profile portraits from 144 to 224 px, and bed portraits from 80 to 128 px. Responsive cards give the characters more room without changing telemetry styling.
+- No NPC movement, game credit transfer, changed qualifications, or public access to private personnel records is added. See [Quarters](QUARTERS.md).
+
 # ShipOS 0.2.0-beta.25 — hover labels and individual GPS visibility
 
 Date: 2026-12-20. Web/helper update; telemetry mod **2026.12.20.1** is unchanged.

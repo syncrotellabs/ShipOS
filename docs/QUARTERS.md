@@ -28,6 +28,14 @@ Scans are capped at 512 beds, 128 mechanically attached grids, and 100,000 block
 
 "Functional" is game block health, not proof a person can walk to or use the bed. Assigned owner is an administrative berth reservation, not physical occupancy. Kitchens, supplies, room pressure, NPC sleep behavior and multi-occupant furniture capacity are not inferred in this first pass.
 
+## Automatic berths and Crew overflow
+
+Accepting a Covenant booking automatically reserves individual beds for its route legs: Medical for patients, Passenger for ordinary travelers, then empty Crew bunks for either kind of overflow. Crew overflow is a single shared pool, never counted twice. Captain’s quarters and existing owners are protected; a hired doctor is still required for patient-transfer and medevac work. Crew bed cards have an **Available for overflow** checkbox, enabled by default on unowned Crew beds unless previously closed. Turning it off preserves existing reservations.
+
+For travelers registered through **Add as passenger** or **Record as patient**, select their ship and click **Auto-assign passengers & patients**. Patients receive first choice of overflow. This creates ordinary saved owner assignments only for eligible, currently unberthed travelers; it skips active bookings, existing linked crew/passenger owners, delivered/declined records, and ordinary hired crew. It preserves section, label and designation. Any travelers without suitable capacity remain unassigned, with a count reported. This is an explicit action, not an automatic rewrite when telemetry refreshes. Manually assigned owners must still be cleared explicitly when appropriate.
+
+Booking reservations appear on their bed cards with the traveler’s portrait, name, patient/passenger role, route and pickup/aboard status. They are not permanent owners: completion or cancellation releases the reservation. Different non-overlapping trips may share the same bed, and all active reservations are shown. Assigning a permanent owner to a booking-reserved bed is blocked until the booking is finished or cancelled. No NPC movement or physical occupancy is implied.
+
 ## Storage and access
 
 Bed observations are stored separately from editable mission records. Polling cannot overwrite sections or assignments, and old scans cannot replace newer ones. All stored records include the game-world identity. Existing save revision checks protect simultaneous edits.

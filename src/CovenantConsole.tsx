@@ -3,8 +3,8 @@ import type { ReactNode } from 'react'
 import type { CrewMember, PassengerFile } from './ShipOSPage'
 import { CovenantDispatch, type CovenantTab } from './CovenantDispatch'
 import { CovenantPeople } from './CovenantPeople'
-import { bookingIssues, reconcilePeople, reconcilePortraitContacts, validateCovenantState, type CovenantContract, type CovenantPerson, type CovenantState, type CovenantStop } from './covenant'
-import { bridgeCovenantRecords, covenantBeds, recordCovenantTraveler } from './covenantBridge'
+import { bookingIssues, covenantPersonRelationships, reconcilePeople, reconcilePortraitContacts, validateCovenantState, type CovenantContract, type CovenantPerson, type CovenantState, type CovenantStop } from './covenant'
+import { autoAssignCovenantTravelers, bridgeCovenantRecords, covenantBedReservations, covenantBeds, recordCovenantTraveler } from './covenantBridge'
 import { portraitOptions } from './portraitCatalog'
 import { Quarters } from './Quarters'
 import { localApi } from './localState'
@@ -148,6 +148,18 @@ export function CovenantConsole(props: {
     setRequestedPerson({ id: person.id, sequence: Date.now() }); setTab('people')
   }
   const openQuarters = () => { setBerthPersonId(null); setTab('quarters') }
+  const autoAssign = (shipId: string) => {
+    const input = current.current
+    if (input.readOnly || covenantWorldMismatch(input.state, input.worldId)) throw new Error('This register is read-only or belongs to another game world.')
+    const before = reconcilePeople(input.state, input.crew, input.passengers)
+    const observed = currentCatalog.current?.worldId === input.worldId ? currentCatalog.current.scans : []
+    const result = autoAssignCovenantTravelers(input.worldId, shipId, before, observed, input.quarters, input.passengers)
+    if (result.assigned.length) {
+      current.current = { ...input, quarters: result.quarters }
+      input.setQuarters(result.quarters)
+    }
+    return `${result.assigned.length} traveler${result.assigned.length === 1 ? '' : 's'} assigned; ${result.assigned.filter(item => item.overflow).length} using Crew overflow. ${result.unplaced.length ? `${result.unplaced.length} still need a free, functional, freshly scanned bed with the correct designation or open Crew overflow.` : 'No eligible unassigned travelers remain.'} Existing owners and booking reservations were kept. No game characters moved.`
+  }
   return <>
     {skipped > 0 && <p className="betaNotice" role="alert">The Covenant registry is full. {skipped} existing personnel records remain available in legacy administration and have not been removed or imported.</p>}
     {notice && <p className="betaNotice" role="status">{notice}</p>}
@@ -161,7 +173,7 @@ export function CovenantConsole(props: {
       people={<CovenantPeople state={state} setState={commit} readOnly={disabled} portraits={props.portraits} portrait={props.portrait} passengers={props.passengers} requestedPerson={requestedPerson} onHire={hire} onOpenCrew={person => props.onOpenRecord(person, 'crew')} onOpenRecord={props.onOpenRecord} onAddTraveler={addTraveler} onImportPortraitContacts={() => importPortraitContacts(true)} onManageBerth={person => { setBerthPersonId(person.id); setTab('quarters') }} />}
       quarters={<>
         {berthPerson && <div className="covenantNotice covenantBerthContext"><h3>A berth for {berthPerson.name}</h3><p>{berthOwner ? 'Choose an empty bed and select Edit bed. This person is proposed as its owner; occupied beds keep their current owner. Nothing changes until you save and confirm any move.' : 'Hire this contact or add a passenger/patient record from their profile before assigning a berth.'}</p><div className="covenantActions"><button type="button" onClick={() => { setRequestedPerson({ id: berthPerson.id, sequence: Date.now() }); setTab('people') }}>Back to profile</button><button type="button" onClick={() => setBerthPersonId(null)}>Clear person focus</button></div></div>}
-        <Quarters worldId={props.worldId} readOnly={disabled} hosted={props.hosted} state={props.quarters} setState={props.setQuarters} crew={props.crew} passengers={props.passengers} focusOwner={berthOwner} preferredShipId={state.vessel?.id} ownerAliases={state.people.filter(person => person.crewId && person.passengerId).map(person => [{ kind: 'crew', id: person.crewId! }, { kind: 'passenger', id: person.passengerId! }])} openPerson={openPerson} renderOwnerPortrait={owner => {
+        <Quarters patientIds={state.people.filter(person => person.passengerId && covenantPersonRelationships(state, person, props.passengers).patient).map(person => person.passengerId!)} reservations={covenantBedReservations(props.worldId, state)} onAutoAssign={autoAssign} worldId={props.worldId} readOnly={disabled} hosted={props.hosted} state={props.quarters} setState={props.setQuarters} crew={props.crew} passengers={props.passengers} focusOwner={berthOwner} preferredShipId={state.vessel?.id} ownerAliases={state.people.filter(person => person.crewId && person.passengerId).map(person => [{ kind: 'crew', id: person.crewId! }, { kind: 'passenger', id: person.passengerId! }])} openPerson={openPerson} renderOwnerPortrait={owner => {
           const portraitId = !mismatch && covenantBedPortraitId(owner, state.people, props.crew, props.passengers, props.portraits)
           return portraitId ? props.portrait(portraitId) : null
         }} />

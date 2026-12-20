@@ -85,7 +85,8 @@ test('booking messages distinguish missing ship beds, stale scans, damage, owner
   const state = generateBoard(registered(), 1000), offer = state.contracts.find(item => item.templateId === 'commuter')
   const usable = { id: 'bed-1', designation: 'passenger', functional: true, confirmed: true }
   assert.match(bookingIssues(state, offer, []).join(' '), /No bed records match registered flagship.*telemetry ship ID/)
-  assert.match(bookingIssues(state, offer, [{ ...usable, designation: 'crew' }]).join(' '), /check Available for passengers/)
+  assert.match(bookingIssues(state, offer, [{ ...usable, designation: 'captain' }]).join(' '), /check Available for passengers/)
+  assert.deepEqual(bookingIssues(state, offer, [{ ...usable, designation: 'crew' }]), [], 'spare Crew beds now provide overflow')
   assert.match(bookingIssues(state, offer, [{ ...usable, confirmed: false }]).join(' '), /stale or unconfirmed.*take control/)
   assert.match(bookingIssues(state, offer, [{ ...usable, functional: false }]).join(' '), /not functional.*repair/)
   assert.match(bookingIssues(state, offer, [{ ...usable, ownerPersonId: 'other-owner' }]).join(' '), /assigned to someone else/)

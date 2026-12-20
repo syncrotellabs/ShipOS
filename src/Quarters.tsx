@@ -3,9 +3,9 @@ import { localApi } from './localState'
 import {
   addQuartersSection, assignBedsToSection, bedAssignmentSignature, bedKey, buildQuartersRows, buildQuartersShips,
   passengerBedAvailable, quartersPeople, removeQuartersSection, renameQuartersSection, reorderQuartersSection, withPassengerAvailability,
-  saveBedAssignment, QUARTERS_SECTION_LIMIT,
+  saveBedAssignment, withCrewOverflowAvailability, QUARTERS_SECTION_LIMIT,
   type BedAssignment, type BedDesignation, type BedOwner, type BedScan, type QuartersBedRow,
-  type QuartersPerson, type QuartersSection, type QuartersState,
+  type QuartersPerson, type QuartersReservation, type QuartersSection, type QuartersState,
 } from './quarters'
 import './quarters.css'
 
@@ -22,6 +22,9 @@ type QuartersProps = {
   preferredShipId?: string
   ownerAliases?: BedOwner[][]
   renderOwnerPortrait?: (owner: BedOwner) => ReactNode
+  reservations?: QuartersReservation[]
+  patientIds?: string[]
+  onAutoAssign?: (shipId: string) => string
 }
 
 const ownerKey = (owner?: BedOwner) => owner ? `${owner.kind}:${owner.id}` : ''
@@ -77,6 +80,8 @@ function BedCard(props: {
   openPerson?: QuartersProps['openPerson']
   renderOwnerPortrait?: QuartersProps['renderOwnerPortrait']
   focusOwner?: BedOwner
+  reservations: QuartersReservation[]
+  patientIds?: string[]
 }) {
   const { row } = props
   const [editing, setEditing] = useState(false)
@@ -107,7 +112,12 @@ function BedCard(props: {
     <header><div><h4>{row.label}</h4><p>{row.bed.gridName || 'Ship grid'} · {row.bed.name || 'Unnamed bed'}</p></div><span className="quartersTag">{row.availability === 'detected' ? row.bed.functional ? 'Functional' : 'Not functional' : row.availability === 'not-seen' ? 'Not seen in last complete scan' : 'Presence unconfirmed'}</span></header>
     <p className="quartersNote">Designation: {row.assignment?.designation ? designationNames[row.assignment.designation] : 'Not designated'}</p>
     <div className="quartersPassengerAvailability">
-      {row.assignment?.designation === 'medical' ? <><strong>Medical berth · patient work</strong><p className="quartersNote">Medical beds count automatically when unowned, functional, freshly scanned, and not reserved by another booking. No passenger checkbox is needed. Use Edit bed to change this berth’s purpose.</p></> : <><label><input type="checkbox" aria-label={`Available for passengers: ${row.label}`} checked={passengerBedAvailable(row.assignment)} disabled={props.readOnly || props.hasSelection || props.selectionLocked || Boolean(assigned)} onChange={event => {
+      {row.assignment?.designation === 'medical' ? <><strong>Medical berth · patient work</strong><p className="quartersNote">Medical beds count automatically when unowned, functional, freshly scanned, and not reserved by another booking. No passenger checkbox is needed. Use Edit bed to change this berth’s purpose.</p></> : row.assignment?.designation === 'crew' ? <><label><input type="checkbox" aria-label={`Available for overflow: ${row.label}`} checked={!assigned && row.assignment.passengerAvailable !== false} disabled={props.readOnly || props.hasSelection || props.selectionLocked || Boolean(assigned)} onChange={event => {
+        try {
+          props.save(withCrewOverflowAvailability(row.assignment!, event.target.checked), undefined, bedAssignmentSignature(row.assignment))
+          setEditError('')
+        } catch (error) { setEditError((error as Error).message) }
+      }} />Available for overflow</label><p className="quartersNote">Empty Crew bunks can take passengers or patients after designated beds. Existing owners are protected. Unchecking closes this bunk to new overflow; existing bookings stay reserved.</p></> : <><label><input type="checkbox" aria-label={`Available for passengers: ${row.label}`} checked={passengerBedAvailable(row.assignment)} disabled={props.readOnly || props.hasSelection || props.selectionLocked || Boolean(assigned)} onChange={event => {
         try {
           const { sectionId: _oldSection, ...saved } = row.assignment || { worldId: props.worldId, shipId: row.shipId, bed: row.bed, label: '' }
           const assignment = withPassengerAvailability({ ...saved, worldId: props.worldId, shipId: row.shipId, bed: row.bed, ...(row.sectionId ? { sectionId: row.sectionId } : {}) }, event.target.checked)
@@ -118,9 +128,16 @@ function BedCard(props: {
       <p className="quartersNote">{assigned ? 'This bed has an owner. Clear the owner in Edit bed before offering it to passengers.' : 'Checking sets Passenger designation for ordinary fares, not patient work. For sickbay, choose Medical in Edit bed instead. Unchecking closes it to new fares; existing bookings stay reserved. A fresh scan and a functional bed are still required.'}</p></>}
       {!editing && editError && <p className="quartersWarning" role="alert">{editError}</p>}
     </div>
+    {props.reservations.length > 0 && <div className="quartersReservations" aria-label="Booking reservations">{props.reservations.map(reservation => {
+      const portrait = reservation.owner ? props.renderOwnerPortrait?.(reservation.owner) : null
+      return <div key={`${reservation.contractId}:${reservation.personId}`} className="quartersBedOwner">
+        <span className={`quartersOwnerPortrait${portrait ? '' : ' quartersOwnerPortraitPlaceholder'}`} role="img" aria-label={portrait ? `Portrait of ${reservation.name}` : `No portrait available for ${reservation.name}`}>{portrait || <span aria-hidden="true">{reservation.name.trim().split(/\s+/).slice(0, 2).map(part => Array.from(part)[0]).join('')}</span>}</span>
+        <div><strong>{reservation.name}</strong><p className="quartersNote">{reservation.patient ? 'Patient' : 'Passenger'} · {reservation.status === 'aboard' ? 'Confirmed aboard' : 'Reserved · awaiting pickup'}{row.assignment?.designation === 'crew' ? ' · Crew overflow' : ''}</p><p className="quartersNote">{reservation.route}</p>{reservation.owner && props.openPerson && <button type="button" onClick={() => props.openPerson?.(reservation.owner!.kind, reservation.owner!.id)}>Open traveler record</button>}</div>
+      </div>
+    })}<p className="quartersNote">Route reservations, not permanent owners. Released on delivery or cancellation.</p></div>}
     <div className="quartersBedOwner">
       {assigned && person && <span className={`quartersOwnerPortrait${ownerPortrait ? '' : ' quartersOwnerPortraitPlaceholder'}`} role="img" aria-label={ownerPortrait ? `Portrait of ${person.name}` : `No portrait available for ${person.name}`}>{ownerPortrait || <span aria-hidden="true">{ownerInitials}</span>}</span>}
-      <p className={unresolved ? 'quartersWarning' : 'quartersOwner'}>{assigned ? `${assigned.kind === 'crew' ? 'Crew' : 'Passenger'} · ${person?.name || `Missing profile (${assigned.id})`}${person && !person.eligible ? ' · no longer eligible for a new berth' : ''}` : 'No owner assigned'}</p>
+      <p className={unresolved ? 'quartersWarning' : 'quartersOwner'}>{assigned ? `${assigned.kind === 'crew' ? 'Crew' : props.patientIds?.includes(assigned.id) ? 'Patient' : 'Passenger'} · ${person?.name || `Missing profile (${assigned.id})`}${person && !person.eligible ? ' · no longer eligible for a new berth' : ''}` : props.reservations.length ? 'No permanent owner · booking reserved' : 'No owner assigned'}</p>
     </div>
     {row.relocated && <p className="quartersWarning">This bed moved from another ship. Its owner is preserved; choose a section on this ship.</p>}
     {row.availability !== 'detected' && <p className="quartersNote">{row.availability === 'not-seen' ? 'It may have been removed or moved outside the scanned ship. Its saved label and owner are kept.' : 'The latest scan is missing or incomplete. Absence is not proof that this bed was removed.'}</p>}
@@ -229,11 +246,15 @@ export function Quarters(props: QuartersProps) {
       setNotice('This person is no longer eligible for a new berth. Choose hired crew or a current passenger.')
       return false
     }
+    if (assignment.owner && ownerKey(existing?.owner) !== ownerKey(assignment.owner) && props.reservations?.some(item => item.worldId === props.worldId && item.bedId === assignment.bed.id)) {
+      setNotice('This bed is reserved by an active booking. Finish or cancel the booking before assigning a permanent owner.')
+      return false
+    }
     return edit(state => saveCanonicalBedAssignment(state, { ...assignment, bed: latest.bed }, confirmedFrom, props.ownerAliases), 'Bed assignment saved. No in-game blocks or NPCs were changed.')
   }
   const renderBeds = (sectionId?: string) => {
     const items = rows.filter(row => row.sectionId === sectionId)
-    return items.length ? <div className="quartersBeds">{items.map(row => <BedCard key={bedKey(props.worldId, row.bed.id)} row={row} worldId={props.worldId} readOnly={readOnly} sections={sections} people={people} ownerChoices={ownerChoices} save={save} findConflict={owner => quartersOwnerConflicts(props.state, props.worldId, owner, row.bed.id, props.ownerAliases)[0]} selectionLocked={editingBeds.length > 0} hasSelection={selectedIds.length > 0} reportEditing={setEditingBeds} selected={selectedIds.includes(row.bed.id)} select={selected => selectBed(row.bed.id, selected)} openPerson={props.openPerson} renderOwnerPortrait={props.renderOwnerPortrait} focusOwner={focusedChoice} />)}</div> : <p className="quartersNote">{sectionId ? 'No beds in this section. Edit a detected bed to place it here.' : 'All known beds are in a section.'}</p>
+    return items.length ? <div className="quartersBeds">{items.map(row => <BedCard key={bedKey(props.worldId, row.bed.id)} row={row} worldId={props.worldId} readOnly={readOnly} sections={sections} people={people} ownerChoices={ownerChoices} save={save} findConflict={owner => quartersOwnerConflicts(props.state, props.worldId, owner, row.bed.id, props.ownerAliases)[0]} selectionLocked={editingBeds.length > 0} hasSelection={selectedIds.length > 0} reportEditing={setEditingBeds} selected={selectedIds.includes(row.bed.id)} select={selected => selectBed(row.bed.id, selected)} openPerson={props.openPerson} renderOwnerPortrait={props.renderOwnerPortrait} focusOwner={focusedChoice} patientIds={props.patientIds} reservations={(props.reservations || []).filter(item => item.worldId === props.worldId && item.bedId === row.bed.id)} />)}</div> : <p className="quartersNote">{sectionId ? 'No beds in this section. Edit a detected bed to place it here.' : 'All known beds are in a section.'}</p>
   }
   return <section className="quartersPage" aria-label="Ship quarters">
     <header className="quartersPageHeading"><div><p className="quartersEyebrow">Ship accommodation</p><h2>Quarters</h2><p>Group detected beds into sections and assign a crew member or passenger to each berth.</p></div>{ship && <label>Ship<select value={ship.id} onChange={event => { setSelectedShip(event.target.value); setNotice(''); setNewSection('') }}>{ships.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}</header>
@@ -244,6 +265,10 @@ export function Quarters(props: QuartersProps) {
     {!ship && <div className="quartersEmpty"><h3>No ship beds scanned yet</h3><p>Update the ShipOS mod and take control of your ship’s cockpit to scan beds. The next broadcast will list detected beds here.</p><p>No example beds or crew are added automatically.</p></div>}
     {ship && <>
       <div className="quartersOverview"><span><b>{rows.filter(row => row.availability === 'detected').length}</b> detected beds</span><span><b>{sections.length}</b> sections</span><span><b>{rows.filter(row => row.assignment?.owner).length}</b> assigned owners</span><span><b>{rows.filter(row => row.availability !== 'detected').length}</b> unconfirmed beds</span><p title={ship.scan?.scannedAt}>{scanAge(ship.scan?.scannedAt)}{ship.scan && !ship.scan.complete ? ' · partial scan; missing beds are unconfirmed' : ship.scan ? ' · complete scan' : ''}</p></div>
+      {props.onAutoAssign && <div className="quartersBulk"><button type="button" disabled={readOnly || editingBeds.length > 0 || selectedIds.length > 0} onClick={() => {
+        if (readOnly || editingBeds.length || selectedIds.length) return
+        try { setNotice(props.onAutoAssign!(ship.id)) } catch (error) { setNotice((error as Error).message) }
+      }}>Auto-assign passengers &amp; patients</button><p className="quartersNote">Assign unberthed registered travelers on this ship: Medical beds for patients, Passenger beds for passengers, then spare Crew bunks. Patients get first choice of overflow. Existing owners, Captain’s quarters, and booking reservations are protected. Bookings assign their own route-scoped berths automatically when accepted.</p></div>}
       {ship.scan && Date.now() - Date.parse(ship.scan.scannedAt) > 30000 && <p className="quartersWarning">Showing the last known scan. Take control of this ship with the updated mod to refresh it.</p>}
       {!rows.length && <p className="quartersNote">{ship.scan?.complete ? 'No beds were detected on this ship. You can still plan sections below.' : 'No beds are available from this partial scan yet. Saved sections can still be managed below.'}</p>}
       <form className="quartersAddSection quartersInlineForm" onSubmit={event => { event.preventDefault(); if (edit(state => addQuartersSection(state, { id: `section-${crypto.randomUUID()}`, worldId: props.worldId, shipId: ship.id, label: newSection }), 'Section added.')) setNewSection('') }}><label>New section<input placeholder="e.g. Crew deck / Guest cabins" maxLength={80} required disabled={readOnly || props.state.sections.length >= QUARTERS_SECTION_LIMIT} value={newSection} onChange={event => setNewSection(event.target.value)} /></label><button type="submit" disabled={readOnly || !newSection.trim() || props.state.sections.length >= QUARTERS_SECTION_LIMIT}>Add section</button></form>

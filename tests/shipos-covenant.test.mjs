@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   COVENANT_TEMPLATES, acceptContract, bookingIssues, canEditItinerary, createCovenantState,
-  generateBoard, reconcilePeople, routeLegs, transitionContract, validateCovenantState,
+  generateBoard, reconcilePeople, routeLegs, transitionContract, validateCovenantState, allocateCovenantBeds, berthSupports,
 } from '../src/covenant.ts'
 
 const stop = (id, x) => ({ id, name: `Port ${id}`, x, y: 0, z: 0, dwellMinutes: 10 })
@@ -128,11 +128,38 @@ test('berths can be reused after a stop but not on overlapping voyage legs', () 
 
 test('static crew reservations, unconfirmed scans, damaged beds, and wrong bed designations cannot be sold', () => {
   const offer = contract('guest'), initial = withContracts(offer)
-  for (const unsuitable of [bed('b', { ownerPersonId: 'crew:captain' }), bed('b', { confirmed: false }), bed('b', { functional: false }), bed('b', { designation: 'crew' }), bed('b', { designation: 'captain' }), bed('b', { designation: 'medical' }), bed('b', { designation: '' })]) {
+  for (const unsuitable of [bed('b', { ownerPersonId: 'crew:captain' }), bed('b', { confirmed: false }), bed('b', { functional: false }), bed('b', { designation: 'crew', passengerAvailable: false }), bed('b', { designation: 'crew', ownerPersonId: 'crew:captain' }), bed('b', { designation: 'captain' }), bed('b', { designation: 'medical' }), bed('b', { designation: '' })]) {
     assert.match(bookingIssues(initial, offer, [unsuitable]).join(' '), /Passenger bed/)
     assert.throws(() => acceptContract(initial, offer.id, [unsuitable]), /Passenger bed/)
   }
   assert.deepEqual(bookingIssues(initial, offer, [bed('b', { ownerPersonId: 'guest' })]), [])
+})
+
+test('dedicated berths precede Crew overflow; patients take shared overflow first', () => {
+  const requests = [{ personId: 'guest', designation: 'passenger' }, { personId: 'patient', designation: 'medical' }]
+  const beds = [bed('a-crew', { designation: 'crew' }), bed('z-passenger'), bed('z-medical', { designation: 'medical' })]
+  assert.deepEqual(allocateCovenantBeds(requests, beds), [{ personId: 'guest', bedId: 'z-passenger' }, { personId: 'patient', bedId: 'z-medical' }])
+  assert.deepEqual(allocateCovenantBeds(requests, beds.slice(0, 1)), [{ personId: 'patient', bedId: 'a-crew' }])
+  assert.deepEqual(allocateCovenantBeds(requests, beds, new Set(['a-crew', 'z-medical'])), [{ personId: 'guest', bedId: 'z-passenger' }])
+  assert.deepEqual(allocateCovenantBeds(requests, [bed('owned-broken', { ownerPersonId: 'guest', functional: false }), bed('free')]), [], 'never give a second berth to someone who already owns a broken bed')
+  assert.equal(berthSupports(bed('crew', { designation: 'crew', passengerAvailable: false }), 'medical'), false)
+  assert.equal(berthSupports(bed('crew', { designation: 'crew', passengerAvailable: false }), 'medical', true), true, 'closing overflow does not invalidate a saved booking')
+})
+
+test('Crew overflow is shared across medical/passenger bookings and reusable only after drop-off', () => {
+  const patient = contract('patient', 'A', 'B', { family: 'medical', medicalBeds: 1, requiredSpecialty: 'doctor' })
+  const guest = contract('guest', 'A', 'C'), later = contract('later', 'B', 'C')
+  const initial = withContracts(patient, guest, later)
+  const bunks = [bed('crew-bunk', { designation: 'crew' })]
+  assert.throws(() => acceptContract(initial, patient.id, bunks), /qualified doctor/)
+  initial.people.push(person('doctor', { specialty: 'Doctor', employment: 'hired' }))
+  const accepted = acceptContract(initial, patient.id, bunks)
+  assert.throws(() => acceptContract(accepted, guest.id, bunks), /Passenger bed/)
+  const both = acceptContract(accepted, later.id, bunks)
+  assert.deepEqual(validateCovenantState(both), [])
+  assert.deepEqual(routeLegs(both, bunks).map(leg => [leg.passengerCapacity, leg.medicalCapacity, leg.crewOverflowCapacity, leg.passengerOverflow, leg.medicalOverflow]), [[0, 0, 1, 0, 1], [0, 0, 1, 1, 0]])
+  const closed = bunks.map(bunk => ({ ...bunk, passengerAvailable: false }))
+  assert.equal(routeLegs(both, closed)[0].crewOverflowCapacity, 1)
 })
 
 test('medical work requires individual medical beds and a hired qualified doctor', () => {

@@ -269,31 +269,46 @@ export function personQualifies(person, specialty) {
     const credentials = [person.specialty, ...person.qualifications].map(value => value.trim().toLowerCase());
     return credentials.some(value => value === requested || (requested === 'doctor' && ['medical doctor', 'physician'].includes(value)));
 }
+/** Crew bunks are a shared overflow pool, never two independent capacities. */
+export function berthSupports(bed, designation, existingReservation = false) {
+    return (bed.designation === designation || bed.designation === 'crew')
+        && (existingReservation || bed.designation === 'medical' || bed.passengerAvailable !== false);
+}
+export function allocateCovenantBeds(requests, beds, unavailable = new Set()) {
+    const used = new Set(unavailable), reservations = [];
+    // Patients get first choice of the shared overflow after designated sickbay.
+    const ordered = [...requests].sort((a, b) => Number(b.designation === 'medical') - Number(a.designation === 'medical') || a.personId.localeCompare(b.personId));
+    for (const request of ordered) {
+        if (reservations.some(item => item.personId === request.personId))
+            continue;
+        const owned = beds.filter(bed => bed.ownerPersonId === request.personId);
+        const eligible = (owned.length ? owned : beds).filter(bed => bed.confirmed && bed.functional && !used.has(bed.id)
+            && (!bed.ownerPersonId || bed.ownerPersonId === request.personId) && berthSupports(bed, request.designation))
+            .sort((a, b) => Number(a.designation === 'crew') - Number(b.designation === 'crew') || a.id.localeCompare(b.id));
+        const bed = eligible[0];
+        if (bed) {
+            used.add(bed.id);
+            reservations.push({ bedId: bed.id, personId: request.personId });
+        }
+    }
+    return requests.flatMap(request => reservations.filter(item => item.personId === request.personId)).filter((item, index, all) => all.findIndex(other => other.personId === item.personId) === index);
+}
 function reservationsFor(state, contract, beds) {
     const competing = state.contracts.filter(other => other.id !== contract.id && active(other) && overlaps(state, contract, other));
     const unavailable = new Set(competing.flatMap(other => other.reservedBeds.map(reservation => reservation.bedId)));
-    const eligible = beds.filter(bed => bed.confirmed && bed.functional && !unavailable.has(bed.id)).sort((a, b) => a.id.localeCompare(b.id));
-    const reservations = [];
-    for (let index = 0; index < contract.personIds.length; index++) {
-        const personId = contract.personIds[index];
-        const designation = index < contract.medicalBeds ? 'medical' : 'passenger';
-        const bed = eligible.find(candidate => candidate.designation === designation && (designation !== 'passenger' || candidate.passengerAvailable !== false) && (!candidate.ownerPersonId || candidate.ownerPersonId === personId) && !reservations.some(previous => previous.bedId === candidate.id));
-        if (bed)
-            reservations.push({ bedId: bed.id, personId });
-    }
-    return reservations;
+    return allocateCovenantBeds(contract.personIds.map((personId, index) => ({ personId, designation: index < contract.medicalBeds ? 'medical' : 'passenger' })), beds, unavailable);
 }
 function berthBlockers(state, contract, beds, designation) {
     if (!beds.length)
         return `No bed records match registered flagship “${state.vessel?.name || 'Ship'}”. Check its telemetry ship ID in Flagship & services and take control of that ship to scan its beds.`;
-    const appropriate = beds.filter(bed => bed.designation === designation);
+    const appropriate = beds.filter(bed => bed.designation === designation || bed.designation === 'crew');
     if (!appropriate.length)
-        return designation === 'passenger' ? 'In Quarters & care, check Available for passengers on unowned beds on this flagship.' : 'In Quarters & care, designate unowned beds Medical on this flagship.';
+        return designation === 'passenger' ? 'In Quarters & care, check Available for passengers on unowned beds, or designate spare beds Crew for overflow on this flagship.' : 'In Quarters & care, designate unowned beds Medical, or Crew for overflow on this flagship.';
     const competing = state.contracts.filter(other => other.id !== contract.id && active(other) && overlaps(state, contract, other));
     const reserved = new Set(competing.flatMap(other => other.reservedBeds.map(item => item.bedId)));
     const counts = { closed: 0, unconfirmed: 0, damaged: 0, owned: 0, reserved: 0 };
     for (const bed of appropriate) {
-        if (designation === 'passenger' && bed.passengerAvailable === false)
+        if (bed.designation !== 'medical' && bed.passengerAvailable === false)
             counts.closed++;
         else if (!bed.confirmed)
             counts.unconfirmed++;
@@ -305,7 +320,7 @@ function berthBlockers(state, contract, beds, designation) {
             counts.reserved++;
     }
     return [
-        counts.closed ? `${counts.closed} closed to new fares: check Available for passengers in Quarters & care.` : '',
+        counts.closed ? `${counts.closed} closed to new fares or overflow: check Available for passengers or Available for overflow in Quarters & care.` : '',
         counts.unconfirmed ? `${counts.unconfirmed} stale or unconfirmed: take control of the registered ship and wait for a fresh bed scan (under 60 seconds old).` : '',
         counts.damaged ? `${counts.damaged} not functional: repair these beds in game.` : '',
         counts.owned ? `${counts.owned} assigned to someone else: existing owners stay reserved.` : '',
@@ -390,7 +405,8 @@ export function routeLegs(state, beds) {
         const passengers = new Set(bookings.flatMap(contract => contract.personIds));
         const reservedBeds = new Set(bookings.flatMap(contract => contract.reservedBeds.map(item => item.bedId)));
         const available = beds.filter(bed => bed.confirmed && bed.functional && (!bed.ownerPersonId || passengers.has(bed.ownerPersonId)));
-        return { from, to, distanceMeters: Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), passengers: bookings.reduce((sum, item) => sum + item.personIds.length - item.medicalBeds, 0), medicalBeds: bookings.reduce((sum, item) => sum + item.medicalBeds, 0), cargoKg: bookings.reduce((sum, item) => sum + item.cargoKg, 0), passengerCapacity: available.filter(bed => bed.designation === 'passenger' && (bed.passengerAvailable !== false || reservedBeds.has(bed.id))).length, medicalCapacity: available.filter(bed => bed.designation === 'medical').length, cargoCapacityKg: state.vessel?.cargoCapacityKg || 0 };
+        const overflow = bookings.flatMap(contract => contract.reservedBeds.filter(item => beds.some(bed => bed.id === item.bedId && bed.designation === 'crew')).map(item => ({ medical: contract.personIds.indexOf(item.personId) < contract.medicalBeds })));
+        return { from, to, distanceMeters: Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), passengers: bookings.reduce((sum, item) => sum + item.personIds.length - item.medicalBeds, 0), medicalBeds: bookings.reduce((sum, item) => sum + item.medicalBeds, 0), cargoKg: bookings.reduce((sum, item) => sum + item.cargoKg, 0), passengerCapacity: available.filter(bed => bed.designation === 'passenger' && (bed.passengerAvailable !== false || reservedBeds.has(bed.id))).length, medicalCapacity: available.filter(bed => bed.designation === 'medical').length, crewOverflowCapacity: available.filter(bed => bed.designation === 'crew' && (bed.passengerAvailable !== false || reservedBeds.has(bed.id))).length, passengerOverflow: overflow.filter(item => !item.medical).length, medicalOverflow: overflow.filter(item => item.medical).length, cargoCapacityKg: state.vessel?.cargoCapacityKg || 0 };
     });
 }
 /** Semantic validation complements the generated shape schema on both servers. */

@@ -79,6 +79,19 @@ export function withPassengerAvailability(assignment: BedAssignment, available: 
   return { ...assignment, ...(available ? { designation: 'passenger' as const } : {}), passengerAvailable: available }
 }
 
+/** Open a spare crew bunk without changing its purpose or displacing its owner. */
+export function withCrewOverflowAvailability(assignment: BedAssignment, available: boolean): BedAssignment {
+  if (typeof available !== 'boolean' || assignment.designation !== 'crew') throw new Error('Choose a Crew bed and check or uncheck overflow availability.')
+  if (available && assignment.owner) throw new Error('This Crew bed already has an owner. Clear the owner explicitly before opening it for overflow.')
+  return { ...assignment, passengerAvailable: available }
+}
+
+/** Derived booking display, not a permanent owner or proof of physical occupancy. */
+export type QuartersReservation = {
+  worldId: string; shipId: string; bedId: string; contractId: string; personId: string
+  owner?: BedOwner; name: string; patient: boolean; status: 'accepted' | 'aboard'; route: string
+}
+
 function latestScans(scans: BedScan[]) {
   const latest = new Map<string, BedScan>()
   for (const scan of scans) {

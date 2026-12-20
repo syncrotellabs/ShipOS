@@ -126,6 +126,40 @@ test('empty hosted worlds wait for synchronization or explicit import, and reado
   }
 })
 
+test('auto-assignment callback rejects readonly and mismatched consoles, and does not write without candidates', async () => {
+  for (const changes of [{ readOnly: true }, { state: { ...covenant.createCovenantState(), portraitCatalog: { worldId: 'another-mission-world', representedIds: [] } } }]) {
+    const harness = await catalogHarness(changes)
+    assert.throws(() => harness.quarters.props.onAutoAssign('se-100'), /read-only|another game world/)
+    assert.equal(harness.writes.length, 0)
+  }
+  const normal = await catalogHarness()
+  assert.match(normal.quarters.props.onAutoAssign('se-100'), /0 travelers assigned/)
+  assert.equal(normal.writes.length, 0)
+})
+
+test('bed cards show linked booking portraits and route status without writing permanent owners', () => {
+  const saved = state([assignment('Guest bunk', undefined, { designation: 'crew' })])
+  const reservation = { worldId, shipId: 'se-100', bedId: 'Guest bunk', contractId: 'trip', personId: 'person-ada', owner: patientOwner, name: 'Ada Traveler', patient: true, status: 'accepted', route: 'Port A → Port B' }
+  for (const readOnly of [false, true]) {
+    const rendered = []
+    const html = renderToStaticMarkup(React.createElement(Quarters, {
+      worldId, state: saved, crew: [], passengers: [{ id: patientOwner.id, name: 'Ada Traveler', status: 'Booked' }], readOnly, hosted: true,
+      setState: () => assert.fail('render writes'), onAutoAssign: () => assert.fail('render assigns'), openPerson: () => assert.fail('render navigates'),
+      reservations: [reservation, { ...reservation, worldId: 'wrong-world', name: 'Wrong World', personId: 'other' }],
+      renderOwnerPortrait: owner => { rendered.push(owner); return React.createElement('i', { 'data-traveler-face': owner.id }) },
+    }))
+    assert.deepEqual(rendered, [patientOwner])
+    assert.match(html, /data-traveler-face="patient-ada"/)
+    assert.match(html, /Reserved · awaiting pickup · Crew overflow/)
+    assert.match(html, /Port A → Port B/)
+    assert.match(html, /No permanent owner · booking reserved/)
+    assert.match(html, /Auto-assign passengers &amp; patients/)
+    assert.doesNotMatch(html, /Wrong World/)
+    if (readOnly) assert.match(html, /disabled="">Auto-assign passengers/)
+    assert.equal(saved.assignments[0].owner, undefined)
+  }
+})
+
 test('a catalog receipt bound to another world disables writes and import even before vessel registration', async () => {
   const mismatched = { ...covenant.createCovenantState(), portraitCatalog: { worldId: 'another-mission-world', representedIds: [] } }
   const harness = await catalogHarness({ state: mismatched })
@@ -241,14 +275,15 @@ test('missing portraits use neutral initials, while missing profiles and unassig
 test('Covenant passes only validated owner images to its custom-aware renderer and never persists portrait presentation', async () => {
   const current = covenant.createCovenantState()
   current.people = [
-    { id: 'linked-crew', crewId: 'crew-ada', name: 'Ada', portraitId: 'portrait-maker-custom' },
-    { id: 'linked-passenger', passengerId: 'patient-ada', name: 'Ada', portraitId: 'deleted-custom' },
+    { id: 'linked-crew', crewId: 'crew-ada', name: 'Ada', portraitId: 'portrait-maker-custom', specialty: 'Engineer' },
+    { id: 'linked-passenger', passengerId: 'patient-ada', name: 'Ada', portraitId: 'deleted-custom', specialty: 'Patient' },
   ]
   const crew = [{ id: 'crew-ada', name: 'Ada', employment: 'hired', clearance: 'Crew', portraitId: 'portrait-command-red' }]
   const passengers = [{ id: 'patient-ada', name: 'Ada', status: 'Prospect', portraitId: 'portrait-command-red' }]
   const images = [], before = structuredClone({ current, crew, passengers })
   const harness = await catalogHarness({ state: current, crew, passengers, readOnly: true, portraits: [...catalog.portraitOptions, { id: 'portrait-maker-custom', label: 'Custom Ada' }], portrait: id => { images.push(id); return React.createElement('span', { 'data-custom-portrait': id }) } })
   const renderer = harness.quarters.props.renderOwnerPortrait
+  assert.deepEqual(harness.quarters.props.patientIds, ['patient-ada'])
   const image = renderer(crewOwner)
   assert.equal(image.props['data-custom-portrait'], 'portrait-maker-custom')
   assert.ok(renderer(patientOwner) == null)
