@@ -997,10 +997,6 @@ const shipSystemRows = [] as { name: string; value: number; note: string }[]
 
 const initialPosition: ShipCoordinate = { x: 0, y: 0, z: 0 }
 const mapScale = 1 / 56000
-const liveMapTargetRadius = 168
-const liveMapMinOuterRangeMeters = 35000
-const liveMapMaxOuterRangeMeters = 360000
-const liveMapReferenceFloorMeters = 180000
 const liveMapRangeRingsMeters = [4000, 8000, 25000, 100000, 250000]
 const mapLabelSizeMultiplier = 2.0
 const defenseEnvelopeRingsMeters = [4000, 8000]
@@ -4012,16 +4008,12 @@ function applySavedTelemetryContactOverride(contact: ShipContact, saved?: ShipCo
   }
 }
 
-function bodyVisualRadius(contact: ShipContact, scale = mapScale, compactReference = false, bodyScaleMode: BodyScaleMode = 'tactical') {
+function bodyVisualRadius(contact: ShipContact, scale = mapScale, bodyScaleMode: BodyScaleMode = 'tactical') {
   const physicalRadius = contact.radiusMeters ?? bodyRadiusMeters[contact.id]
   if (physicalRadius) {
     const rawRadius = physicalRadius * scale
     if (bodyScaleMode === 'true-scale') {
-      if (compactReference) return clampNumber(rawRadius, isMoonBody(contact) ? 0.12 : 0.22, isMoonBody(contact) ? 1.05 : 5.8)
       return Math.max(rawRadius, isMoonBody(contact) ? 0.16 : 0.24)
-    }
-    if (compactReference) {
-      return clampNumber(rawRadius, isMoonBody(contact) ? 0.36 : 0.92, isMoonBody(contact) ? 1.18 : 2.6)
     }
     return clampNumber(rawRadius, isMoonBody(contact) ? 0.42 : 1.05, isMoonBody(contact) ? 2.2 : 26)
   }
@@ -4056,94 +4048,33 @@ function nonBodyVisualRadius(contact: ShipContact, selected: boolean) {
   return selected ? base * 1.38 : base
 }
 
-function moonVisualOrbitRadius(body: ShipContact, parent: ShipContact, scale = mapScale, bodyScaleMode: BodyScaleMode = 'tactical') {
-  const rawRadius = planarDistanceMeters(parent, body) * scale
-  if (!isMoonBody(body)) return Math.max(2.5, rawRadius)
-  if (bodyScaleMode === 'true-scale') return Math.max(0.2, rawRadius)
-  const padding = 9.8
-  return Math.max(rawRadius, bodyVisualRadius(parent, scale, false, bodyScaleMode) + bodyVisualRadius(body, scale, false, bodyScaleMode) + padding)
+function moonVisualOrbitRadius(body: ShipContact, parent: ShipContact, scale = mapScale) {
+  return planarDistanceMeters(parent, body) * scale
 }
 
 type SystemMapProjection = {
   scale: number
   liveFocus: boolean
-  bodyReferenceRangeMeters: number
 }
 
 const defaultSystemMapProjection: SystemMapProjection = {
   scale: mapScale,
   liveFocus: false,
-  bodyReferenceRangeMeters: Number.POSITIVE_INFINITY,
 }
 
-function createSystemMapProjection(
-  contacts: ShipContact[],
-  currentPosition: ShipCoordinate,
-  telemetryTrail: TelemetrySample[],
-  projectedContact: ShipContact | null,
-): SystemMapProjection {
-  const liveFocus = telemetryTrail.some(hasTelemetryCoordinate)
-  if (!liveFocus) return defaultSystemMapProjection
-
-  const ranges = contacts
-    .filter((contact) => contact.kind !== 'body')
-    .map((contact) => distanceMeters(currentPosition, contact))
-    .filter((range) => Number.isFinite(range) && range > 500)
-
-  if (projectedContact && projectedContact.kind !== 'body') {
-    const projectedRange = distanceMeters(currentPosition, projectedContact)
-    if (Number.isFinite(projectedRange)) ranges.push(projectedRange)
-  }
-
-  const outerRange = clampNumber(
-    Math.max(liveMapMinOuterRangeMeters, ...ranges),
-    liveMapMinOuterRangeMeters,
-    liveMapMaxOuterRangeMeters,
-  )
-
-  return {
-    scale: liveMapTargetRadius / outerRange,
-    liveFocus,
-    bodyReferenceRangeMeters: Math.max(liveMapReferenceFloorMeters, outerRange * 1.35),
-  }
-}
-
-function clampMapVector(position: THREE.Vector3, maxRadius: number) {
-  if (!Number.isFinite(maxRadius)) return position
-  const length = position.length()
-  if (length <= maxRadius || length <= 0) return position
-  return position.clone().multiplyScalar(maxRadius / length)
+function createSystemMapProjection(telemetryTrail: TelemetrySample[]): SystemMapProjection {
+  // History enables range guides, not a different coordinate system. All views
+  // use one scale for planets, GPS points, ships, corridors and course endpoints.
+  return { ...defaultSystemMapProjection, liveFocus: telemetryTrail.some(hasTelemetryCoordinate) }
 }
 
 function displayContactPosition(
   contact: ShipContact,
   currentPosition: ShipCoordinate,
   projection: SystemMapProjection = defaultSystemMapProjection,
-  bodyCatalog: ShipContact[] = starSystemBodies,
-  bodyScaleMode: BodyScaleMode = 'tactical',
 ) {
-  const basePosition = contactPosition(contact, currentPosition, projection.scale)
-  if (projection.liveFocus && contact.kind === 'body') {
-    return clampMapVector(basePosition, projection.bodyReferenceRangeMeters * projection.scale)
-  }
-
-  const spec = bodyOrbitSpecs[contact.id]
-  if (!spec?.parentId) return basePosition
-  const parent = bodyCatalog.find((candidate) => candidate.id === spec.parentId)
-  if (!parent) return basePosition
-
-  const parentPosition = contactPosition(parent, currentPosition, projection.scale)
-  const offset = basePosition.clone().sub(parentPosition)
-  const planarOffset = Math.hypot(offset.x, offset.z)
-  const targetRadius = moonVisualOrbitRadius(contact, parent, projection.scale, bodyScaleMode)
-  if (planarOffset <= 0 || planarOffset >= targetRadius) return basePosition
-
-  const factor = targetRadius / planarOffset
-  return new THREE.Vector3(
-    parentPosition.x + offset.x * factor,
-    parentPosition.y + offset.y,
-    parentPosition.z + offset.z * factor,
-  )
+  // Tactical mode may enlarge a planet's marker, but never move its center.
+  return contactPosition(contact, currentPosition, projection.scale)
 }
 
 type PlanetEnvironment = 'earthlike' | 'moon' | 'mars' | 'ice' | 'ocean' | 'alien' | 'titan' | 'desert' | 'terrestrial' | 'airless'
@@ -5155,7 +5086,7 @@ function ShipSystemMap({
     const focusedContact = focusContactId === currentShipContact.id
       ? currentShipContact
       : contacts.find((contact) => contact.id === focusContactId) ?? currentShipContact
-    const mapProjection = createSystemMapProjection(contacts, currentPosition, telemetryTrail, projectedContact)
+    const mapProjection = createSystemMapProjection(telemetryTrail)
     const shipAttitude = latestShipAttitude(attitudeTelemetry, telemetryTrail)
     const shipVector = shipAttitude.forward
     const shipUp = shipAttitude.up
@@ -5166,7 +5097,7 @@ function ShipSystemMap({
     const courseProjectionEnd = forwardDirection.clone().multiplyScalar(courseProjectionLength)
     const focusedPosition = focusedContact.id === currentShipContact.id
       ? new THREE.Vector3(0, 0, 0)
-      : displayContactPosition(focusedContact, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+      : displayContactPosition(focusedContact, currentPosition, mapProjection)
     const controls = controlsRef.current
     const camera = cameraRef.current
     const previousCameraMode = cameraModeRef.current
@@ -5244,7 +5175,7 @@ function ShipSystemMap({
         const parent = systemBodies.find((candidate) => candidate.id === spec.parentId)
         if (!parent) return
         const center = contactPosition(parent, currentPosition, mapProjection.scale)
-        const radius = moonVisualOrbitRadius(body, parent, mapProjection.scale, bodyScaleMode)
+        const radius = moonVisualOrbitRadius(body, parent, mapProjection.scale)
       const points: THREE.Vector3[] = []
       for (let index = 0; index < orbitLineSegments; index += 1) {
         const theta = (index / orbitLineSegments) * Math.PI * 2
@@ -5390,7 +5321,7 @@ function ShipSystemMap({
     flightRoutes.forEach((flightRoute, routeIndex) => {
       const routePoints = flightRoute.points.map((point) => {
         const position = point.contact
-          ? displayContactPosition(point.contact, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+          ? displayContactPosition(point.contact, currentPosition, mapProjection)
           : contactPosition(point.coordinate, currentPosition, mapProjection.scale)
         return position.clone().setY(position.y + 0.18 + routeIndex * 0.08)
       })
@@ -5422,8 +5353,8 @@ function ShipSystemMap({
       markerGroup.add(disableMapPicking(label))
     })
     if (rangeArc && rangeArc.from.id !== rangeArc.to.id) {
-      const from = displayContactPosition(rangeArc.from, currentPosition, mapProjection, systemBodies, bodyScaleMode)
-      const to = displayContactPosition(rangeArc.to, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+      const from = displayContactPosition(rangeArc.from, currentPosition, mapProjection)
+      const to = displayContactPosition(rangeArc.to, currentPosition, mapProjection)
       const midpoint = from.clone().lerp(to, 0.5)
       const sideways = new THREE.Vector3().subVectors(to, from).cross(new THREE.Vector3(0, 1, 0))
       if (sideways.lengthSq() < 0.001) sideways.set(1, 0, 0)
@@ -5440,7 +5371,7 @@ function ShipSystemMap({
       markerGroup.add(disableMapPicking(label))
     }
     if (projectedContact && projectedContact.id !== currentShipContact.id) {
-      const projectedPosition = displayContactPosition(projectedContact, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+      const projectedPosition = displayContactPosition(projectedContact, currentPosition, mapProjection)
       // Mark the shared coordinate even without a matching local sensor contact.
       const routeEnd = new THREE.Mesh(new THREE.OctahedronGeometry(1.2), new THREE.MeshBasicMaterial({ color: '#f6b94d', wireframe: true, depthTest: false }))
       routeEnd.position.copy(projectedPosition)
@@ -5459,7 +5390,7 @@ function ShipSystemMap({
     }
 
     if (selectedContact && selectedContact.id !== currentShipContact.id) {
-      const selectedPosition = displayContactPosition(selectedContact, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+      const selectedPosition = displayContactPosition(selectedContact, currentPosition, mapProjection)
       const vectorGeometry = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), selectedPosition])
       const vectorMaterial = new THREE.LineBasicMaterial({ color: '#f1e2c6', transparent: true, opacity: 0.72 })
       markerGroup.add(disableMapPicking(new THREE.Line(vectorGeometry, vectorMaterial)))
@@ -5497,11 +5428,8 @@ function ShipSystemMap({
       const firstObject = markerGroup.children.length
       const isSelected = contact.id === selectedContactId || contact.id === focusContactId
       const contactColor = contact.kind === 'gps' ? '#3dff93' : displayColorForContact(contact)
-      const bodyIsReference = mapProjection.liveFocus
-        && contact.kind === 'body'
-        && distanceMeters(currentPosition, contact) > mapProjection.bodyReferenceRangeMeters
-      const radius = bodyVisualRadius(contact, mapProjection.scale, bodyIsReference, bodyScaleMode)
-      const markerPosition = displayContactPosition(contact, currentPosition, mapProjection, systemBodies, bodyScaleMode)
+      const radius = bodyVisualRadius(contact, mapProjection.scale, bodyScaleMode)
+      const markerPosition = displayContactPosition(contact, currentPosition, mapProjection)
       const defenseEnvelope = contactDefenseEnvelope(contact)
       if (defenseEnvelope) {
         addDefenseEnvelope(markerGroup, markerPosition, mapProjection.scale, isSelected, defenseEnvelope.color, defenseEnvelope.ranges)
@@ -5544,8 +5472,7 @@ function ShipSystemMap({
         markerGroup.add(glow)
 
         const label = createBodyLabel(contact.name, contactColor, isSelected)
-        if (bodyIsReference) setMapLabelScale(label, isMoonBody(contact) ? 5.8 : 7.2, isMoonBody(contact) ? 1.44 : 1.78, 0.3, 1.06)
-        else if (isMoonBody(contact)) setMapLabelScale(label, isSelected ? 9.4 : 7.8, isSelected ? 2.32 : 1.92, 0.3, 1.08)
+        if (isMoonBody(contact)) setMapLabelScale(label, isSelected ? 9.4 : 7.8, isSelected ? 2.32 : 1.92, 0.3, 1.08)
         else setMapLabelScale(label, isSelected ? 12.2 : 10.2, isSelected ? 3.0 : 2.5, 0.3, 1.1)
         label.position.copy(markerPosition)
         label.position.y += radius + (isMoonBody(contact) ? 2.35 : isSelected ? 4.1 : 3.4)

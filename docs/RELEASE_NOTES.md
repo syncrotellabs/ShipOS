@@ -1,3 +1,11 @@
+# ShipOS 0.2.0-beta.22 — consistent planetary map positions
+
+Date: 2026-12-20. Web/helper update; no telemetry-mod or gaming-PC collector update is required. Mod **2026.12.19.1** remains compatible.
+
+- Local, fleet and public charts use the same coordinate scale. Live telemetry history no longer compresses distant planets inward or changes their positions relative to GPS points, vessels and travel corridors.
+- Tactical planet sizing affects marker size only, never a planet or moon's center. Moon guide radii retain their actual separation.
+- Saved coordinates, courses, missions and private synchronization are unchanged. Refresh open app tabs after updating.
+
 # ShipOS 0.2.0-beta.21 — passenger beds, fleet names and styled Comms windows
 
 Date: 2026-12-20. Web/helper update; mod **2026.12.19.1** remains compatible. Update both local and hosted ShipOS before synchronizing the new saved bed settings.
