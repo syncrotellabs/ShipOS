@@ -71,10 +71,11 @@ export function passengerBedAvailable(assignment?: BedAssignment) {
   return assignment?.designation === 'passenger' && assignment.passengerAvailable !== false && !assignment.owner
 }
 
-/** Offering a berth never removes an occupant or changes an existing booking. */
+/** Offering a berth never removes an occupant or silently repurposes sickbay. */
 export function withPassengerAvailability(assignment: BedAssignment, available: boolean): BedAssignment {
   if (typeof available !== 'boolean') throw new Error('Passenger availability must be checked or unchecked.')
   if (available && assignment.owner) throw new Error('This bed has an owner. Explicitly clear its owner in Edit bed before offering it to passengers.')
+  if (available && assignment.designation === 'medical') throw new Error('Medical beds count toward patient work automatically. To repurpose this bed for ordinary passengers, explicitly change its designation in Edit bed.')
   return { ...assignment, ...(available ? { designation: 'passenger' as const } : {}), passengerAvailable: available }
 }
 

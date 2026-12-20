@@ -1,3 +1,12 @@
+# ShipOS 0.2.0-beta.23 — medical berth protection and doctor eligibility
+
+Date: 2026-12-20. Web/helper update; no telemetry-mod or gaming-PC collector update is required. Mod **2026.12.19.1** remains compatible.
+
+- Medical bed cards show patient-work guidance instead of the ordinary passenger toggle. The toggle cannot silently repurpose a Medical bed; changing its purpose requires **Edit bed**. Unowned Medical beds count automatically when functional, freshly scanned and not reserved on overlapping bookings.
+- Quarters explains that section names organize beds, while each bed's designation determines work capacity.
+- **People & hiring** marks doctor-qualified contacts and explains whether a profile meets patient-transfer and medevac staffing requirements. Medical support remains a separate role; no qualifications, employment or bookings are changed by this update.
+- Missing-doctor messages identify the required recorded specialty or qualification. Existing ownership, freshness, damage and reservation checks remain intact. Refresh open app tabs after updating.
+
 # ShipOS 0.2.0-beta.22 — consistent planetary map positions
 
 Date: 2026-12-20. Web/helper update; no telemetry-mod or gaming-PC collector update is required. Mod **2026.12.19.1** remains compatible.

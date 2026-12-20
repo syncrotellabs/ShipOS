@@ -23,12 +23,12 @@ test('passenger availability is explicit, legacy-compatible and never silently c
   assert.equal(quarters.passengerBedAvailable(assignment({ designation: 'passenger', passengerAvailable: false })), false)
   assert.equal(quarters.passengerBedAvailable(assignment({ designation: 'crew', passengerAvailable: true })), false)
   assert.equal(quarters.passengerBedAvailable(assignment({ designation: 'passenger', owner: { kind: 'passenger', id: 'old-person' } })), false)
-  const original = assignment({ designation: 'medical', label: 'Sickbay 1' })
+  const original = assignment({ designation: 'crew', label: 'Spare berth' })
   const enabled = quarters.withPassengerAvailability(original, true)
   assert.equal(enabled.designation, 'passenger')
   assert.equal(enabled.passengerAvailable, true)
-  assert.equal(enabled.label, 'Sickbay 1')
-  assert.equal(original.designation, 'medical')
+  assert.equal(enabled.label, 'Spare berth')
+  assert.equal(original.designation, 'crew')
   const disabled = quarters.withPassengerAvailability(enabled, false)
   assert.equal(disabled.designation, 'passenger')
   assert.equal(disabled.passengerAvailable, false)
@@ -36,6 +36,19 @@ test('passenger availability is explicit, legacy-compatible and never silently c
   assert.throws(() => quarters.withPassengerAvailability(owned, true), /owner/)
   assert.deepEqual(quarters.withPassengerAvailability(owned, false).owner, owned.owner)
   assert.notEqual(quarters.bedAssignmentSignature(enabled), quarters.bedAssignmentSignature(disabled))
+})
+
+test('passenger availability never silently repurposes Medical beds or changes their owners', () => {
+  for (const extra of [{}, { passengerAvailable: false }, { passengerAvailable: true }, { owner: { kind: 'passenger', id: 'patient' } }]) {
+    const medical = assignment({ designation: 'medical', label: 'Sickbay 1', ...extra })
+    const before = structuredClone(medical)
+    assert.throws(() => quarters.withPassengerAvailability(medical, true), /Medical beds|owner/)
+    assert.deepEqual(medical, before)
+    const closed = quarters.withPassengerAvailability(medical, false)
+    assert.equal(closed.designation, 'medical')
+    assert.deepEqual(closed.owner, medical.owner)
+    assert.equal(quarters.passengerBedAvailable(closed), false)
+  }
 })
 
 test('the availability flag validates, serializes and survives section moves and owner editing', () => {
@@ -124,4 +137,12 @@ test('each bed card exposes the availability checkbox with owner protection and 
   assert.match(owned, /Clear the owner in Edit bed/)
   const viewer = render(assignment({ designation: 'passenger' }), true)
   assert.match(viewer, /aria-label="Available for passengers: Guest berth" disabled="" checked=""/)
+  for (const readOnly of [false, true]) {
+    const medical = render(assignment({ designation: 'medical', passengerAvailable: true }), readOnly)
+    assert.doesNotMatch(medical, /aria-label="Available for passengers:/)
+    assert.match(medical, /Medical berth · patient work/)
+    assert.match(medical, /Medical beds count automatically/)
+    assert.match(medical, /not reserved by another booking/)
+    assert.match(medical, /Sections group beds/)
+  }
 })

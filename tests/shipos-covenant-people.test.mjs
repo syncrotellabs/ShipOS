@@ -38,6 +38,22 @@ test('Covenant people presents NPC provenance and performs no record or game act
   assert.doesNotMatch(html, /Confirm hire|Confirm end of employment/)
 })
 
+test('doctor eligibility is visible in cards and profiles without promoting medical support', () => {
+  for (const employment of ['available', 'hired']) {
+    const doctor = person({ employment })
+    const state = { ...covenant.createCovenantState(), people: [doctor] }
+    const html = render(state, false, { requestedPerson: { id: doctor.id, sequence: 1 } })
+    assert.match(html, /<span>Doctor-qualified<\/span>/)
+    assert.match(html, employment === 'hired' ? /meets the staffing requirement/ : /hire this contact to meet the staffing requirement/)
+  }
+  const support = person({ name: 'Lab technician', specialty: 'Medical / Science', qualifications: ['Clinical sample handling'], employment: 'hired' })
+  const before = structuredClone(support)
+  const html = render({ ...covenant.createCovenantState(), people: [support] }, false, { requestedPerson: { id: support.id, sequence: 1 } })
+  assert.doesNotMatch(html, /Doctor-qualified/)
+  assert.match(html, /Medical support roles do not replace a qualified doctor/)
+  assert.deepEqual(support, before)
+})
+
 test('one stable contact can be crew, passenger and repeat client without duplicate profile cards', () => {
   const state = { ...covenant.createCovenantState(), people: [person({ employment: 'hired', passengerId: 'passenger-legacy' })], contracts: [
     { id: 'contract-one', status: 'completed', clientId: 'person-one', personIds: ['person-one'] },

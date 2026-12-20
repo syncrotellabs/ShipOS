@@ -107,7 +107,7 @@ function BedCard(props: {
     <header><div><h4>{row.label}</h4><p>{row.bed.gridName || 'Ship grid'} · {row.bed.name || 'Unnamed bed'}</p></div><span className="quartersTag">{row.availability === 'detected' ? row.bed.functional ? 'Functional' : 'Not functional' : row.availability === 'not-seen' ? 'Not seen in last complete scan' : 'Presence unconfirmed'}</span></header>
     <p className="quartersNote">Designation: {row.assignment?.designation ? designationNames[row.assignment.designation] : 'Not designated'}</p>
     <div className="quartersPassengerAvailability">
-      <label><input type="checkbox" aria-label={`Available for passengers: ${row.label}`} checked={passengerBedAvailable(row.assignment)} disabled={props.readOnly || props.hasSelection || props.selectionLocked || Boolean(assigned)} onChange={event => {
+      {row.assignment?.designation === 'medical' ? <><strong>Medical berth · patient work</strong><p className="quartersNote">Medical beds count automatically when unowned, functional, freshly scanned, and not reserved by another booking. No passenger checkbox is needed. Use Edit bed to change this berth’s purpose.</p></> : <><label><input type="checkbox" aria-label={`Available for passengers: ${row.label}`} checked={passengerBedAvailable(row.assignment)} disabled={props.readOnly || props.hasSelection || props.selectionLocked || Boolean(assigned)} onChange={event => {
         try {
           const { sectionId: _oldSection, ...saved } = row.assignment || { worldId: props.worldId, shipId: row.shipId, bed: row.bed, label: '' }
           const assignment = withPassengerAvailability({ ...saved, worldId: props.worldId, shipId: row.shipId, bed: row.bed, ...(row.sectionId ? { sectionId: row.sectionId } : {}) }, event.target.checked)
@@ -115,7 +115,7 @@ function BedCard(props: {
           setEditError('')
         } catch (error) { setEditError((error as Error).message) }
       }} />Available for passengers</label>
-      <p className="quartersNote">{assigned ? 'This bed has an owner. Clear the owner in Edit bed before offering it to passengers.' : 'Checking sets Passenger designation. Unchecking closes it to new fares; existing bookings stay reserved. A fresh scan and a functional bed are still required.'}</p>
+      <p className="quartersNote">{assigned ? 'This bed has an owner. Clear the owner in Edit bed before offering it to passengers.' : 'Checking sets Passenger designation for ordinary fares, not patient work. For sickbay, choose Medical in Edit bed instead. Unchecking closes it to new fares; existing bookings stay reserved. A fresh scan and a functional bed are still required.'}</p></>}
       {!editing && editError && <p className="quartersWarning" role="alert">{editError}</p>}
     </div>
     <div className="quartersBedOwner">
@@ -141,7 +141,7 @@ function BedCard(props: {
       <label>Bed label<input value={label} placeholder={row.bed.name || 'Use detected name'} maxLength={120} disabled={formDisabled} onChange={event => setLabel(event.target.value)} /></label>
       <button className="quartersReset" type="button" disabled={formDisabled || !label} onClick={() => setLabel('')}>Use detected name</button>
       <label>Bed designation<select value={designation} disabled={formDisabled} onChange={event => setDesignation(event.target.value as BedDesignation | '')}><option value="">Not designated</option>{Object.entries(designationNames).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
-      <p className="quartersNote">Designation describes this berth’s intended use, independently of its owner. Medical is a planning label, not a detected treatment capability.</p>
+      <p className="quartersNote">Designation controls which work this bed supports; a section name does not change it. Unowned Medical beds count toward patient work automatically. Medical is a planning label, not a detected treatment capability.</p>
       <label>Section<select value={sectionId} disabled={formDisabled} onChange={event => setSectionId(event.target.value)}><option value="">Unassigned</option>{props.sections.map(section => <option key={section.id} value={section.id}>{section.label}</option>)}</select></label>
       <label>Owner<select value={owner} disabled={formDisabled} onChange={event => setOwner(event.target.value)}><option value="">No owner</option>{unresolved && <option value={ownerKey(assigned)}>{person?.name || assigned?.id} · existing assignment (unavailable)</option>}{(['crew', 'passenger'] as const).map(kind => <optgroup key={kind} label={kind === 'crew' ? 'Hired crew' : 'Passengers'}>{eligible.filter(item => item.kind === kind).map(item => <option key={ownerKey(item)} value={ownerKey(item)}>{item.name}</option>)}</optgroup>)}</select></label>
       {!eligible.length && <p className="quartersNote">Hire a contact or add a passenger in Mission control to assign an owner.</p>}
@@ -237,7 +237,7 @@ export function Quarters(props: QuartersProps) {
   }
   return <section className="quartersPage" aria-label="Ship quarters">
     <header className="quartersPageHeading"><div><p className="quartersEyebrow">Ship accommodation</p><h2>Quarters</h2><p>Group detected beds into sections and assign a crew member or passenger to each berth.</p></div>{ship && <label>Ship<select value={ship.id} onChange={event => { setSelectedShip(event.target.value); setNotice(''); setNewSection('') }}>{ships.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>}</header>
-    <p className="quartersNote">Assignments are ShipOS records, not physical occupancy or NPC orders.{props.hosted ? ' Bed scans arrive with the live broadcast; assignments synchronize when private mission sync is enabled.' : ''}{props.readOnly ? ' Read-only access: you can browse ships, sections, and block details.' : ''}</p>
+    <p className="quartersNote">Assignments are ShipOS records, not physical occupancy or NPC orders. Sections group beds; each bed’s designation controls Passenger or Medical work capacity.{props.hosted ? ' Bed scans arrive with the live broadcast; assignments synchronize when private mission sync is enabled.' : ''}{props.readOnly ? ' Read-only access: you can browse ships, sections, and block details.' : ''}</p>
     {loadError && <p className="quartersWarning" role="alert">Bed scan unavailable: {loadError}. Saved assignments are retained.</p>}
     {worldMismatch && <p className="quartersWarning">The active world changed. Reload ShipOS to edit that world’s separate quarters records.</p>}
     {notice && <p className="quartersNotice" role="status">{notice}</p>}

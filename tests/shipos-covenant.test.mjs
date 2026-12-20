@@ -139,8 +139,14 @@ test('medical work requires individual medical beds and a hired qualified doctor
   const offer = contract('patient', 'A', 'B', { family: 'medical', medicalBeds: 1, requiredSpecialty: 'doctor' })
   const initial = withContracts(offer)
   assert.match(bookingIssues(initial, offer, [bed('sickbay', { designation: 'medical' })]).join(' '), /qualified doctor/)
+  const supportOnly = { ...initial, people: [...initial.people, person('support', { specialty: 'Medical / Science', qualifications: ['Clinical sample handling'], employment: 'hired' })] }
+  assert.match(bookingIssues(supportOnly, offer, [bed('sickbay', { designation: 'medical' })]).join(' '), /Doctor-qualified contact.*medical support alone/)
   const doctor = person('doctor', { specialty: 'Doctor', qualifications: ['Medical doctor'], employment: 'hired' })
   const staffed = { ...initial, people: [...initial.people, doctor] }
+  for (const passengerAvailable of [undefined, false, true]) {
+    assert.deepEqual(bookingIssues(staffed, offer, [bed('sickbay', { designation: 'medical', passengerAvailable })]), [], 'Medical beds do not need the ordinary passenger toggle')
+  }
+  assert.match(bookingIssues({ ...initial, people: [...initial.people, { ...doctor, employment: 'available' }] }, offer, [bed('sickbay', { designation: 'medical' })]).join(' '), /qualified doctor/)
   assert.match(bookingIssues(staffed, offer, [bed('ordinary')]).join(' '), /Medical bed/)
   const accepted = acceptContract(staffed, offer.id, [bed('sickbay', { designation: 'medical' })], 1000)
   assert.deepEqual(validateCovenantState(accepted), [])

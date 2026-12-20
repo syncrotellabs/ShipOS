@@ -356,7 +356,7 @@ export function bookingIssues(state: CovenantState, contract: CovenantContract, 
   const hired = new Set(state.people.filter(person => person.employment === 'hired').map(person => person.id))
   if (contract.personIds.some(id => !state.people.some(person => person.id === id))) issues.push('A passenger profile is missing.')
   if (contract.personIds.some(id => hired.has(id))) issues.push('Hired crew cannot also occupy a passenger booking on the same voyage.')
-  if (contract.requiredSpecialty && !state.people.some(person => person.employment === 'hired' && personQualifies(person, contract.requiredSpecialty!))) issues.push(`Hire a qualified ${contract.requiredSpecialty} before accepting this assignment.`)
+  if (contract.requiredSpecialty && !state.people.some(person => person.employment === 'hired' && personQualifies(person, contract.requiredSpecialty!))) issues.push(`Hire a qualified ${contract.requiredSpecialty} before accepting this assignment.${contract.requiredSpecialty.trim().toLowerCase() === 'doctor' ? ' In People & hiring, choose a Doctor-qualified contact. Their specialty or a recorded qualification must be Doctor, Medical doctor, or Physician; medical support alone does not meet this requirement.' : ''}`)
   const competing = state.contracts.filter(other => other.id !== contract.id && active(other) && overlaps(state, contract, other))
   if (competing.some(other => other.personIds.some(id => contract.personIds.includes(id)))) issues.push('A passenger already has an overlapping booking.')
   const selected = reservationsFor(state, contract, beds)
