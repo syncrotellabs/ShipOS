@@ -32,7 +32,17 @@ export function validateBedScan(scan, packet) {
 }
 
 export function validateQuartersState(value) {
-  if (!object(value) || !only(value, ['sections','assignments']) || !Array.isArray(value.sections) || value.sections.length > 128 || !Array.isArray(value.assignments) || value.assignments.length > 2048) throw fail('Invalid quarters records.')
+  if (!object(value) || !only(value, ['sections','assignments','retiredShips']) || !Array.isArray(value.sections) || value.sections.length > 128 || !Array.isArray(value.assignments) || value.assignments.length > 2048) throw fail('Invalid quarters records.')
+  if (value.retiredShips !== undefined) {
+    if (!Array.isArray(value.retiredShips) || value.retiredShips.length > 128) throw fail('Invalid retired quarters ships.')
+    const retired = new Set()
+    for (const item of value.retiredShips) {
+      if (!object(item) || !only(item, ['worldId','shipId','replacedByShipId']) || !world(item.worldId) || !grid(item.shipId) || !grid(item.replacedByShipId) || item.shipId === item.replacedByShipId) throw fail('Invalid retired quarters ship.')
+      const key = `${item.worldId}:${item.shipId}`
+      if (retired.has(key)) throw fail('Duplicate retired quarters ship.')
+      retired.add(key)
+    }
+  }
   const sections = new Map(), beds = new Set(), owners = new Set()
   for (const section of value.sections) {
     if (!object(section) || !only(section, ['id','worldId','shipId','label']) || !identity(section.id) || !world(section.worldId) || !grid(section.shipId) || !text(section.label, 80)) throw fail('Invalid quarters section.')
@@ -41,8 +51,9 @@ export function validateQuartersState(value) {
     sections.set(key, section)
   }
   for (const assignment of value.assignments) {
-    if (!object(assignment) || !only(assignment, ['worldId','shipId','bed','label','sectionId','owner','designation']) || !world(assignment.worldId) || !grid(assignment.shipId) || !text(assignment.label, 120, true)) throw fail('Invalid bed assignment.')
+    if (!object(assignment) || !only(assignment, ['worldId','shipId','bed','label','sectionId','owner','designation','passengerAvailable']) || !world(assignment.worldId) || !grid(assignment.shipId) || !text(assignment.label, 120, true)) throw fail('Invalid bed assignment.')
     if (assignment.designation !== undefined && !['captain','crew','passenger','medical'].includes(assignment.designation)) throw fail('Invalid bed designation.')
+    if (assignment.passengerAvailable !== undefined && typeof assignment.passengerAvailable !== 'boolean') throw fail('Invalid passenger availability.')
     validateDetectedBed(assignment.bed)
     const key = assignment.worldId + ':' + assignment.bed.id
     if (beds.has(key)) throw fail('A bed can have only one assignment record.')

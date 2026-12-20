@@ -11,6 +11,10 @@
 .quartersPage input, .quartersPage select { width: 100%; min-width: 0; }
 .quartersPage .quartersBedSelect { display: flex; align-items: center; gap: 9px; cursor: pointer; }
 .quartersPage .quartersBedSelect input { width: 20px; height: 20px; accent-color: #8acf9f; }
+.quartersPassengerAvailability { display: grid; gap: 7px; border: 1px solid #355b48; border-radius: 6px; padding: 11px; background: #10281b; }
+.quartersPage .quartersPassengerAvailability > label { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.quartersPage .quartersPassengerAvailability input { width: 21px; height: 21px; flex: 0 0 21px; accent-color: #8acf9f; }
+.quartersPage .quartersPassengerAvailability input:disabled { cursor: not-allowed; opacity: .5; }
 .quartersBulk { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; border: 1px solid #416c55; border-radius: 8px; padding: 16px; background: #11271b; }
 .quartersBulk > strong { align-self: center; font-size: 20px; }
 .quartersBulk > label { flex: 1; min-width: min(240px, 100%); }

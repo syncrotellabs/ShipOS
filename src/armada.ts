@@ -37,6 +37,14 @@ export function armadaRecord(state: ArmadaState, worldId: string, grid: TaggedGr
   return state.vessels.find(item => item.worldId === worldId && item.id === grid.id)
     || { id: grid.id, worldId, callsign: '', role: grid.kind, taskGroup: '', color: '#7de8d2', captainId: '', contactIds: [], mission: '' }
 }
+/** Display-only alias; never change the game's entity identity or enrollment tag. */
+export function armadaDisplayName(state: ArmadaState, worldId: string, grid: Pick<TaggedGridTelemetry, 'id' | 'name'>) {
+  return state.vessels.find(item => item.worldId === worldId && item.id === grid.id)?.callsign.trim() || grid.name
+}
+export function normalizeArmadaCallsign(value: string) {
+  if (typeof value !== 'string' || value.length > 80 || /[\u0000-\u001f\u007f]/.test(value)) throw Error('Use a display name of at most 80 characters, without control characters.')
+  return value.trim()
+}
 export function putArmadaRecord(state: ArmadaState, record: ArmadaVessel): ArmadaState {
   const exists = state.vessels.some(item => item.worldId === record.worldId && item.id === record.id)
   if (!exists && state.vessels.length >= 512) throw Error('Armada register is full (512 records).')

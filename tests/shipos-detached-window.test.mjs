@@ -4,12 +4,14 @@ import { readFile } from 'node:fs/promises'
 import { openDetachedWindow } from '../src/detachedWindow.ts'
 
 class FakeElement {
-  constructor(tag = 'div') { this.tagName = tag; this.attributes = new Map(); this.children = [] }
-  setAttribute(name, value) { this.attributes.set(name, value) }
-  appendChild(node) { this.children.push(node); node.parent = this; return node }
+  constructor(tag = 'div') { this.tagName = tag; this.attributeMap = new Map(); this.children = []; this.textContent = '' }
+  get attributes() { return [...this.attributeMap].map(([name, value]) => ({ name, value })) }
+  setAttribute(name, value) { this.attributeMap.set(name, value) }
+  getAttribute(name) { return this.attributeMap.get(name) ?? null }
+  appendChild(node) { node.remove(); this.children.push(node); node.parent = this; return node }
   remove() { if (this.parent) this.parent.children = this.parent.children.filter(node => node !== this) }
   cloneNode() { return new FakeElement(this.tagName) }
-  querySelectorAll(selector) { assert.equal(selector, '[data-shipos-window-style]'); return this.children.filter(node => node.attributes.has('data-shipos-window-style')) }
+  querySelectorAll(selector) { assert.equal(selector, '[data-shipos-window-style]'); return this.children.filter(node => node.attributeMap.has('data-shipos-window-style')) }
 }
 class FakeWindow {
   listeners = new Map()
@@ -27,9 +29,12 @@ class FakeWindow {
 }
 function fixture(blocked = false) {
   const source = new FakeWindow(), child = new FakeWindow(), observers = [], opens = []
+  const style = new FakeElement('style'), link = new FakeElement('link')
+  style.textContent = '.shiposComms { color: #dcf7ee }'
+  link.setAttribute('rel', 'stylesheet'); link.setAttribute('href', '/assets/index.css')
   source.document = { head: {}, baseURI: 'http://127.0.0.1:5174/?page=fleet', documentElement: { lang: 'en-US' }, querySelectorAll: selector => {
-    assert.equal(selector, 'style, link[rel="stylesheet"]')
-    return [new FakeElement('style'), new FakeElement('link')]
+    assert.equal(selector, 'style, link[rel~="stylesheet"]')
+    return [style, link]
   } }
   child.document = { title: '', head: new FakeElement('head'), body: new FakeElement('body'), documentElement: {}, createElement: tag => new FakeElement(tag) }
   source.open = (...args) => { opens.push(args); return blocked ? null : child }
@@ -51,9 +56,12 @@ test('detached window is an inert same-origin portal host with copied styles and
   assert.equal(child.document.title, 'ShipOS test')
   assert.equal(child.document.documentElement.lang, 'en-US')
   assert.equal(result.container, child.document.body.children[0])
-  assert.deepEqual(child.document.head.children.map(node => node.tagName), ['base', 'meta', 'style', 'link'])
+  assert.deepEqual(child.document.head.children.map(node => node.tagName), ['meta', 'style', 'link'])
+  assert.equal(child.document.head.children[2].getAttribute('href'), 'http://127.0.0.1:5174/assets/index.css')
+  const copiedLink = child.document.head.children[2]
   observers[0].callback()
-  assert.equal(child.document.head.children.length, 4, 'stylesheet updates replace copies instead of accumulating')
+  assert.equal(child.document.head.children.length, 3, 'stylesheet updates replace copies instead of accumulating')
+  assert.equal(child.document.head.children[2], copiedLink, 'unchanged links stay loaded')
   result.close(); result.close()
   assert.equal(child.closeCount, 1)
   assert.equal(source.intervals.size, 0)

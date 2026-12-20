@@ -2,7 +2,7 @@ import { useEffect, useState, type Dispatch, type ReactNode, type SetStateAction
 import { localApi } from './localState'
 import {
   addQuartersSection, assignBedsToSection, bedAssignmentSignature, bedKey, buildQuartersRows, buildQuartersShips,
-  quartersPeople, removeQuartersSection, renameQuartersSection, reorderQuartersSection,
+  passengerBedAvailable, quartersPeople, removeQuartersSection, renameQuartersSection, reorderQuartersSection, withPassengerAvailability,
   saveBedAssignment, QUARTERS_SECTION_LIMIT,
   type BedAssignment, type BedDesignation, type BedOwner, type BedScan, type QuartersBedRow,
   type QuartersPerson, type QuartersSection, type QuartersState,
@@ -106,6 +106,18 @@ function BedCard(props: {
     <label className="quartersBedSelect"><input type="checkbox" aria-label={`Select ${row.label}`} checked={props.selected} disabled={props.readOnly || props.selectionLocked} onChange={event => props.select(event.target.checked)} />Select bed</label>
     <header><div><h4>{row.label}</h4><p>{row.bed.gridName || 'Ship grid'} · {row.bed.name || 'Unnamed bed'}</p></div><span className="quartersTag">{row.availability === 'detected' ? row.bed.functional ? 'Functional' : 'Not functional' : row.availability === 'not-seen' ? 'Not seen in last complete scan' : 'Presence unconfirmed'}</span></header>
     <p className="quartersNote">Designation: {row.assignment?.designation ? designationNames[row.assignment.designation] : 'Not designated'}</p>
+    <div className="quartersPassengerAvailability">
+      <label><input type="checkbox" aria-label={`Available for passengers: ${row.label}`} checked={passengerBedAvailable(row.assignment)} disabled={props.readOnly || props.hasSelection || props.selectionLocked || Boolean(assigned)} onChange={event => {
+        try {
+          const { sectionId: _oldSection, ...saved } = row.assignment || { worldId: props.worldId, shipId: row.shipId, bed: row.bed, label: '' }
+          const assignment = withPassengerAvailability({ ...saved, worldId: props.worldId, shipId: row.shipId, bed: row.bed, ...(row.sectionId ? { sectionId: row.sectionId } : {}) }, event.target.checked)
+          props.save(assignment, undefined, bedAssignmentSignature(row.assignment))
+          setEditError('')
+        } catch (error) { setEditError((error as Error).message) }
+      }} />Available for passengers</label>
+      <p className="quartersNote">{assigned ? 'This bed has an owner. Clear the owner in Edit bed before offering it to passengers.' : 'Checking sets Passenger designation. Unchecking closes it to new fares; existing bookings stay reserved. A fresh scan and a functional bed are still required.'}</p>
+      {!editing && editError && <p className="quartersWarning" role="alert">{editError}</p>}
+    </div>
     <div className="quartersBedOwner">
       {assigned && person && <span className={`quartersOwnerPortrait${ownerPortrait ? '' : ' quartersOwnerPortraitPlaceholder'}`} role="img" aria-label={ownerPortrait ? `Portrait of ${person.name}` : `No portrait available for ${person.name}`}>{ownerPortrait || <span aria-hidden="true">{ownerInitials}</span>}</span>}
       <p className={unresolved ? 'quartersWarning' : 'quartersOwner'}>{assigned ? `${assigned.kind === 'crew' ? 'Crew' : 'Passenger'} · ${person?.name || `Missing profile (${assigned.id})`}${person && !person.eligible ? ' · no longer eligible for a new berth' : ''}` : 'No owner assigned'}</p>
@@ -120,7 +132,7 @@ function BedCard(props: {
       const selected = props.people.find(item => ownerKey(item) === owner)
       if (owner && !selected && owner !== ownerKey(assigned)) { setEditError('The selected owner no longer exists. Choose another person or No owner before saving.'); return }
       const nextOwner = !owner ? undefined : selected ? { kind: selected.kind, id: selected.id } : assigned
-      const assignment: BedAssignment = { worldId: props.worldId, shipId: row.shipId, bed: row.bed, label, ...(designation ? { designation } : {}), ...(sectionId ? { sectionId } : {}), ...(nextOwner ? { owner: nextOwner } : {}) }
+      const assignment: BedAssignment = { worldId: props.worldId, shipId: row.shipId, bed: row.bed, label, ...(designation ? { designation } : {}), ...(row.assignment?.passengerAvailable !== undefined ? { passengerAvailable: row.assignment.passengerAvailable } : {}), ...(sectionId ? { sectionId } : {}), ...(nextOwner ? { owner: nextOwner } : {}) }
       const previous = nextOwner && props.findConflict(nextOwner)
       if (previous) { setMoveRequest({ assignment, previousBedId: previous.bed.id, previousBedLabel: previous.label || previous.bed.name }); return }
       if (props.save(assignment, undefined, editBaseline)) setEditing(false)

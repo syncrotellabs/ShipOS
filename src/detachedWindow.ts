@@ -1,3 +1,5 @@
+import { mirrorDetachedStyles } from './detachedStyles.ts'
+
 export type DetachedWindow = { window: Window; container: HTMLElement; close: () => void }
 
 // Open only from a user click. The child contains a portal, not a second app/session.
@@ -6,7 +8,8 @@ export function openDetachedWindow(title: string, onClosed: () => void, source: 
   if (!child || child.closed) throw new Error('The browser blocked the new window. Allow pop-ups for ShipOS, then try Pop out again. Your draft is still here.')
   let disposed = false
   let timer: number | undefined
-  let observer: MutationObserver | undefined
+  let styles: ReturnType<typeof mirrorDetachedStyles> | undefined
+  let stylePoll = 0
   const parentClosing = (event: PageTransitionEvent) => {
     cleanup(true)
     // A bfcache restore must render the docked UI, not a portal into a closed child.
@@ -31,7 +34,7 @@ export function openDetachedWindow(title: string, onClosed: () => void, source: 
     if (disposed) return
     disposed = true
     if (timer !== undefined) source.clearInterval(timer)
-    observer?.disconnect()
+    styles?.dispose()
     child.removeEventListener('pagehide', childClosing)
     child.removeEventListener('beforeunload', childClosing)
     child.removeEventListener('keydown', handleKey)
@@ -45,25 +48,11 @@ export function openDetachedWindow(title: string, onClosed: () => void, source: 
     doc.title = title
     doc.documentElement.lang = source.document.documentElement.lang || 'en'
     doc.body.className = 'shiposDetachedDocument'
-    const base = doc.createElement('base')
-    base.href = source.document.baseURI
-    doc.head.appendChild(base)
     const viewport = doc.createElement('meta')
     viewport.name = 'viewport'
     viewport.content = 'width=device-width, initial-scale=1'
     doc.head.appendChild(viewport)
-    const copyStyles = () => {
-      if (disposed || child.closed) return
-      doc.head.querySelectorAll('[data-shipos-window-style]').forEach(node => node.remove())
-      source.document.querySelectorAll('style, link[rel="stylesheet"]').forEach(node => {
-        const copy = node.cloneNode(true) as HTMLElement
-        copy.setAttribute('data-shipos-window-style', '')
-        doc.head.appendChild(copy)
-      })
-    }
-    copyStyles()
-    observer = new MutationObserver(copyStyles)
-    observer.observe(source.document.head, { childList: true, subtree: true, characterData: true, attributes: true })
+    styles = mirrorDetachedStyles(source.document, doc)
     const container = doc.createElement('div')
     container.className = 'shiposDetachedRoot'
     doc.body.appendChild(container)
@@ -71,7 +60,10 @@ export function openDetachedWindow(title: string, onClosed: () => void, source: 
     child.addEventListener('beforeunload', childClosing)
     child.addEventListener('keydown', handleKey)
     source.addEventListener('pagehide', parentClosing)
-    timer = source.setInterval(() => { if (child.closed) childClosing() }, 500)
+    timer = source.setInterval(() => {
+      if (child.closed) childClosing()
+      else if (++stylePoll % 4 === 0) styles?.sync()
+    }, 500)
     child.focus()
     return { window: child, container, close: () => cleanup(true) }
   } catch (error) {

@@ -15,9 +15,9 @@ using Microsoft.Win32;
 [assembly: AssemblyTitle("ShipOS Setup")]
 [assembly: AssemblyCompany("syncrotellabs")]
 [assembly: AssemblyProduct("ShipOS")]
-[assembly: AssemblyVersion("0.2.0.20")]
-[assembly: AssemblyFileVersion("0.2.0.20")]
-[assembly: AssemblyInformationalVersion("0.2.0-beta.20")]
+[assembly: AssemblyVersion("0.2.0.21")]
+[assembly: AssemblyFileVersion("0.2.0.21")]
+[assembly: AssemblyInformationalVersion("0.2.0-beta.21")]
 
 // Per-user, offline installer. No elevation, downloaded code, or firewall changes.
 // Express setup safely enables the local telemetry mod in the latest save with a retained backup.
@@ -28,7 +28,7 @@ internal static class Setup
     private static readonly string NormalRoot = Path.Combine(Local, "Programs", "ShipOS");
     private static readonly string DataRoot = Path.Combine(Local, "ShipOS");
     private const string Marker = ".shipos-install-v1";
-    private const string Version = "0.2.0-beta.20";
+    private const string Version = "0.2.0-beta.21";
     private static string InstallRoot = NormalRoot;
     private static bool TestMode;
     private static bool Quiet;

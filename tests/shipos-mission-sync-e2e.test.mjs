@@ -70,6 +70,8 @@ test('real local and hosted servers replicate vessel, crew, beds and ledger bidi
     'shipos-alarm-audio-muted': true,
   }
   seed['shipos-covenant'] = reconcilePortraitContacts(reconcilePeople(seed['shipos-covenant'], seed['shipos-crew-roster'], []), worldId, portraitOptions)
+  seed['shipos-quarters'].retiredShips = [{ worldId, shipId: 'se-90', replacedByShipId: 'se-100' }]
+  seed['shipos-quarters'].assignments.push({ worldId, shipId: 'se-100', bed: { ...bed, id: 'guest-bed' }, label: 'Guest berth', designation: 'passenger', passengerAvailable: true })
   assert.equal(seed['shipos-covenant'].people.length, portraitOptions.length + 1)
   await save(localRequest, seed)
   assert.deepEqual((await read(owner)).state, {})
@@ -98,10 +100,13 @@ test('real local and hosted servers replicate vessel, crew, beds and ledger bidi
   hostedEdited['shipos-covenant'].vessel.name = 'PRIVATE_VESSEL_HOSTED_EDIT'
   hostedEdited['shipos-covenant'].cruisePlan = { mode: 'range', unit: 'days', minMinutes: 10 * 1440, maxMinutes: 30 * 1440 }
   hostedEdited['shipos-ai-model'] = 'hosted-only-model:latest'
+  hostedEdited['shipos-quarters'].assignments.find(item => item.bed.id === 'guest-bed').passengerAvailable = false
   await save(owner, hostedEdited)
   copies = await eventually(parity)
   assert.equal(copies.localState.state['shipos-covenant'].vessel.name, 'PRIVATE_VESSEL_HOSTED_EDIT')
   assert.equal(copies.localState.state['shipos-ai-model'], 'local-only-model:latest')
+  assert.equal(copies.localState.state['shipos-quarters'].assignments.find(item => item.bed.id === 'guest-bed').passengerAvailable, false)
+  assert.deepEqual(copies.localState.state['shipos-quarters'].retiredShips, seed['shipos-quarters'].retiredShips)
   const localEdited = structuredClone(copies.localState.state)
   localEdited['shipos-crew-roster'][0].name = 'PRIVATE_DOCTOR_LOCAL_EDIT'
   localEdited['shipos-bank-entries'].push({ id: 'private-bank-two', date: '2026-12-18', kind: 'expense', vendor: 'Crew payroll', category: 'Crew', amount: 1200, recurring: false, notes: 'A local ledger update' })

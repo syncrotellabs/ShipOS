@@ -126,6 +126,7 @@ export function covenantBeds(worldId: string, state: CovenantState, scans: BedSc
     const age = now - Date.parse(row.scan?.scannedAt || '')
     return {
       id: row.bed.id, designation: row.assignment?.designation || '',
+      ...(row.assignment?.passengerAvailable !== undefined ? { passengerAvailable: row.assignment.passengerAvailable } : {}),
       ...(owner ? { ownerPersonId: person?.id || `reserved-${owner.kind}-${owner.id}` } : {}),
       functional: row.bed.functional,
       confirmed: row.availability === 'detected' && Number.isFinite(age) && age >= -5000 && age < 60000,

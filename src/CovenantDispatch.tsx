@@ -78,7 +78,7 @@ export function CovenantDispatch(props: CovenantDispatchProps) {
   const closed = state.contracts.filter(contract => ['completed', 'cancelled'].includes(contract.status))
   const hired = state.people.filter(person => person.employment === 'hired')
   const availableBeds = props.beds.filter(bed => bed.confirmed && bed.functional && !bed.ownerPersonId)
-  const passengerBeds = availableBeds.filter(bed => bed.designation === 'passenger')
+  const passengerBeds = availableBeds.filter(bed => bed.designation === 'passenger' && bed.passengerAvailable !== false)
   const medicalBeds = availableBeds.filter(bed => bed.designation === 'medical')
   const timing = voyageTiming(state.stops, props.cruiseSpeed)
   const totalDistance = timing.distanceMeters

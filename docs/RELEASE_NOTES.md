@@ -1,3 +1,13 @@
+# ShipOS 0.2.0-beta.21 — passenger beds, fleet names and styled Comms windows
+
+Date: 2026-12-20. Web/helper update; mod **2026.12.19.1** remains compatible. Update both local and hosted ShipOS before synchronizing the new saved bed settings.
+
+- Each bed card has an explicit **Available for passengers** checkbox. Checking an empty berth designates it Passenger; unchecking removes it from new passenger offers without cancelling existing bookings. Existing Passenger designations remain compatible. Owners, damaged beds, stale scans, and overlapping reservations still protect capacity.
+- Booking requirements explain why beds are unavailable instead of showing only a generic berth requirement.
+- Explicit vessel-replacement maintenance can transfer a verified, matching bed layout to a tagged replacement ship, preserve sections, labels, owners and active reservations, and retire the old accommodation listing. It requires a pre-change backup and revision-checked save; telemetry never merges similarly named ships automatically.
+- Detached Comms/AI windows resolve stylesheets and fonts against the parent app without a blocked base tag, while retaining live stylesheet updates and the existing security policy.
+- Fleet telemetry's Armada overview exposes **Map display name / callsign** with **Save name**. The alias follows the vessel across map labels, contact details and focus controls without renaming the game grid. Already-public contacts display the same alias; private vessel records remain owner-only.
+
 # ShipOS 0.2.0-beta.20 — antenna identity, GPS groups and detached chat
 
 Date: 2026-12-19. Antenna-based enrollment requires mod **2026.12.19.1**, installed with Space Engineers closed followed by a world reload. The existing collector protocol is unchanged. Detached AI/chat windows run on the local ShipOS host; hosted game commands remain disabled.

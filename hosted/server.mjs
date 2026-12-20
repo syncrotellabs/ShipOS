@@ -11,7 +11,7 @@ import { validStateField } from '../runtime/validate.mjs'
 import { validateCovenantState } from '../runtime/covenant-domain.mjs'
 import { missionRecords, applyMissionRecords } from '../runtime/mission-sync.mjs'
 import { validatePacket } from '../runtime/server.mjs'
-import { publicFlightSnapshot, publicFlightAsset } from './public-flight.mjs'
+import { publicFlightSnapshot, publicFlightAsset, publicFleetAliases } from './public-flight.mjs'
 import { createFleetStore, validateArmadaState } from '../runtime/armada.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -220,7 +220,9 @@ export async function createHostedShipOsServer(options = {}) {
         const row = latestTelemetryRow()
         // Direct read: a spectator cannot create navigation records or select another world.
         const plan = row ? db.prepare('SELECT plan FROM navigation_plans WHERE worldId=?').get(row.worldId)?.plan : null
-        return json(res, 200, publicFlightSnapshot(row ? JSON.parse(row.packet) : null, plan ? JSON.parse(plan) : null, row?.receivedAt))
+        const state = row ? db.prepare('SELECT state FROM worlds WHERE id=?').get(row.worldId)?.state : null
+        const aliases = publicFleetAliases(state ? JSON.parse(state) : {}, row?.worldId)
+        return json(res, 200, publicFlightSnapshot(row ? JSON.parse(row.packet) : null, plan ? JSON.parse(plan) : null, row?.receivedAt, Date.now(), aliases))
       }
       if (route === '/auth/start' && req.method === 'GET') {
         const state = token()
@@ -309,7 +311,7 @@ export async function createHostedShipOsServer(options = {}) {
           const latestRow = latestTelemetryRow()
           const latestPacket = latestRow ? JSON.parse(latestRow.packet) : null
           const missionWorldId = activeMissionWorld()
-          return json(res, 200, { version: '0.2.0-beta.20', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
+          return json(res, 200, { version: '0.2.0-beta.21', mode: 'Hosted WordPress access', worldId: latestRow?.worldId || 'hosted-world', worldName: latestPacket?.worldName || worldState().name, telemetry: telemetryStatus(), missionSync: { enabled: missionWorldId !== 'hosted-world', worldId: missionWorldId, legacyAvailable: Object.keys(worldState('hosted-world').state).length > 0 }, sharing: { enabled: false, url: null, address: null }, ai: { enabled: false, model: '' }, database: 'SQLite' })
         }
         if (route === '/api/telemetry/latest' && req.method === 'GET') {
           const row = latestTelemetryRow()

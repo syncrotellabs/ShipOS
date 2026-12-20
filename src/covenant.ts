@@ -65,7 +65,7 @@ export type CovenantContract = {
 }
 export type CovenantState = { version: 1; vessel: CovenantVessel | null; stops: CovenantStop[]; people: CovenantPerson[]; contracts: CovenantContract[]; boardCycle: number; cruisePlan?: CovenantCruisePlan; portraitCatalog?: { worldId: string; representedIds: string[] } }
 /** Only confirmed functional beds on the registered ship should be passed in. */
-export type CovenantBed = { id: string; label?: string; designation: 'captain' | 'crew' | 'passenger' | 'medical' | ''; ownerPersonId?: string; functional: boolean; confirmed: boolean }
+export type CovenantBed = { id: string; label?: string; designation: 'captain' | 'crew' | 'passenger' | 'medical' | ''; passengerAvailable?: boolean; ownerPersonId?: string; functional: boolean; confirmed: boolean }
 export type CovenantLegacyCrew = { id: string; name: string; role: string; clearance: string; employment?: string; credentials?: string[]; notes?: string; rateMonthly?: number; portraitId?: string; npcRole?: CovenantPerson['npcRole']; npcModel?: CovenantPerson['npcModel']; suitColor?: string }
 export type CovenantLegacyPassenger = { id: string; name: string; status: string; notes?: string; portraitId?: string; medical?: string }
 export type CovenantPortraitContact = { id: string; label: string; specialty: string; contactName?: string; contactBiography?: string; contactQualifications?: readonly string[] }
@@ -314,10 +314,33 @@ function reservationsFor(state: CovenantState, contract: CovenantContract, beds:
   for (let index = 0; index < contract.personIds.length; index++) {
     const personId = contract.personIds[index]
     const designation = index < contract.medicalBeds ? 'medical' : 'passenger'
-    const bed = eligible.find(candidate => candidate.designation === designation && (!candidate.ownerPersonId || candidate.ownerPersonId === personId) && !reservations.some(previous => previous.bedId === candidate.id))
+    const bed = eligible.find(candidate => candidate.designation === designation && (designation !== 'passenger' || candidate.passengerAvailable !== false) && (!candidate.ownerPersonId || candidate.ownerPersonId === personId) && !reservations.some(previous => previous.bedId === candidate.id))
     if (bed) reservations.push({ bedId: bed.id, personId })
   }
   return reservations
+}
+
+function berthBlockers(state: CovenantState, contract: CovenantContract, beds: CovenantBed[], designation: 'passenger' | 'medical') {
+  if (!beds.length) return `No bed records match registered flagship “${state.vessel?.name || 'Ship'}”. Check its telemetry ship ID in Flagship & services and take control of that ship to scan its beds.`
+  const appropriate = beds.filter(bed => bed.designation === designation)
+  if (!appropriate.length) return designation === 'passenger' ? 'In Quarters & care, check Available for passengers on unowned beds on this flagship.' : 'In Quarters & care, designate unowned beds Medical on this flagship.'
+  const competing = state.contracts.filter(other => other.id !== contract.id && active(other) && overlaps(state, contract, other))
+  const reserved = new Set(competing.flatMap(other => other.reservedBeds.map(item => item.bedId)))
+  const counts = { closed: 0, unconfirmed: 0, damaged: 0, owned: 0, reserved: 0 }
+  for (const bed of appropriate) {
+    if (designation === 'passenger' && bed.passengerAvailable === false) counts.closed++
+    else if (!bed.confirmed) counts.unconfirmed++
+    else if (!bed.functional) counts.damaged++
+    else if (bed.ownerPersonId && !contract.personIds.includes(bed.ownerPersonId)) counts.owned++
+    else if (reserved.has(bed.id)) counts.reserved++
+  }
+  return [
+    counts.closed ? `${counts.closed} closed to new fares: check Available for passengers in Quarters & care.` : '',
+    counts.unconfirmed ? `${counts.unconfirmed} stale or unconfirmed: take control of the registered ship and wait for a fresh bed scan (under 60 seconds old).` : '',
+    counts.damaged ? `${counts.damaged} not functional: repair these beds in game.` : '',
+    counts.owned ? `${counts.owned} assigned to someone else: existing owners stay reserved.` : '',
+    counts.reserved ? `${counts.reserved} already reserved by overlapping bookings.` : '',
+  ].filter(Boolean).join(' ')
 }
 
 export function bookingIssues(state: CovenantState, contract: CovenantContract, beds: CovenantBed[]): string[] {
@@ -339,8 +362,8 @@ export function bookingIssues(state: CovenantState, contract: CovenantContract, 
   const selected = reservationsFor(state, contract, beds)
   const medicalSelected = selected.filter(item => contract.personIds.slice(0, contract.medicalBeds).includes(item.personId)).length
   const ordinarySelected = selected.length - medicalSelected
-  if (medicalSelected < contract.medicalBeds) issues.push(`Needs ${contract.medicalBeds} available, confirmed, functional Medical bed${contract.medicalBeds === 1 ? '' : 's'} on every booked leg.`)
-  if (ordinarySelected < contract.personIds.length - contract.medicalBeds) issues.push(`Needs ${contract.personIds.length - contract.medicalBeds} available, confirmed, functional Passenger bed${contract.personIds.length - contract.medicalBeds === 1 ? '' : 's'} on every booked leg.`)
+  if (medicalSelected < contract.medicalBeds) issues.push(`Needs ${contract.medicalBeds} available, confirmed, functional Medical bed${contract.medicalBeds === 1 ? '' : 's'} on every booked leg; available now: ${medicalSelected}. ${berthBlockers(state, contract, beds, 'medical')}`.trim())
+  if (ordinarySelected < contract.personIds.length - contract.medicalBeds) issues.push(`Needs ${contract.personIds.length - contract.medicalBeds} available, confirmed, functional Passenger bed${contract.personIds.length - contract.medicalBeds === 1 ? '' : 's'} on every booked leg; available now: ${ordinarySelected}. ${berthBlockers(state, contract, beds, 'passenger')}`.trim())
   for (let leg = start; leg >= 0 && leg < end; leg++) {
     const reservedKg = competing.filter(other => { const [from, to] = range(state, other); return from <= leg && leg < to }).reduce((total, other) => total + other.cargoKg, 0)
     if (reservedKg + contract.cargoKg > vessel.cargoCapacityKg) { issues.push(`Declared cargo capacity is exceeded between ${state.stops[leg].name} and ${state.stops[leg + 1].name}.`); break }
@@ -379,8 +402,9 @@ export function routeLegs(state: CovenantState, beds: CovenantBed[]): CovenantLe
     const to = state.stops[index + 1]
     const bookings = state.contracts.filter(contract => { const [start, end] = range(state, contract); return active(contract) && start <= index && index < end })
     const passengers = new Set(bookings.flatMap(contract => contract.personIds))
+    const reservedBeds = new Set(bookings.flatMap(contract => contract.reservedBeds.map(item => item.bedId)))
     const available = beds.filter(bed => bed.confirmed && bed.functional && (!bed.ownerPersonId || passengers.has(bed.ownerPersonId)))
-    return { from, to, distanceMeters: Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), passengers: bookings.reduce((sum, item) => sum + item.personIds.length - item.medicalBeds, 0), medicalBeds: bookings.reduce((sum, item) => sum + item.medicalBeds, 0), cargoKg: bookings.reduce((sum, item) => sum + item.cargoKg, 0), passengerCapacity: available.filter(bed => bed.designation === 'passenger').length, medicalCapacity: available.filter(bed => bed.designation === 'medical').length, cargoCapacityKg: state.vessel?.cargoCapacityKg || 0 }
+    return { from, to, distanceMeters: Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), passengers: bookings.reduce((sum, item) => sum + item.personIds.length - item.medicalBeds, 0), medicalBeds: bookings.reduce((sum, item) => sum + item.medicalBeds, 0), cargoKg: bookings.reduce((sum, item) => sum + item.cargoKg, 0), passengerCapacity: available.filter(bed => bed.designation === 'passenger' && (bed.passengerAvailable !== false || reservedBeds.has(bed.id))).length, medicalCapacity: available.filter(bed => bed.designation === 'medical').length, cargoCapacityKg: state.vessel?.cargoCapacityKg || 0 }
   })
 }
 

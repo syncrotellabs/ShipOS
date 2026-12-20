@@ -14,7 +14,7 @@ import { CheatSettings } from './CheatSettings'
 import { CommandReference } from './CommandReference'
 import { friendlyFleet, focusedTelemetry, fleetLabel, playerTrailPacket } from './fleet'
 import { ArmadaPanel } from './ArmadaPanel'
-import { armadaDistance, armadaEta, armadaRecord, fleetIsLive, putArmadaRecord, type ArmadaState } from './armada'
+import { armadaDisplayName, armadaDistance, armadaEta, armadaRecord, fleetIsLive, putArmadaRecord, type ArmadaState } from './armada'
 import { useFleetTelemetry } from './useFleetTelemetry'
 import { createGpsClusterLayer, type GpsMapMarker } from './gpsClusters'
 import { blockDamageReport, type NonFunctionalBlock } from './damage'
@@ -3426,7 +3426,7 @@ function isGenericSubgridName(value?: string) {
 }
 
 function isGenericSubgridContact(contact: ShipContact) {
-  return isGenericSubgridName(contact.name) || isGenericSubgridName(contact.sourceName)
+  return isGenericSubgridName(contact.name) || (!contact.manualName && isGenericSubgridName(contact.sourceName))
 }
 
 function isInternalTelemetryContactName(value: string) {
@@ -5863,7 +5863,12 @@ export function PublicFlightView({ snapshot }: { snapshot: PublicFlightSnapshot 
   const [selected, setSelected] = useState<string | null>(null)
   const [focusRequest, setFocusRequest] = useState(0)
   const [camera, setCamera] = useState<MapCameraMode>('overhead')
-  const contacts = useMemo(() => packet ? contactsFromTelemetryPacket(packet) : [], [packet])
+  const contacts = useMemo(() => {
+    if (!packet) return []
+    // The public endpoint has already selected safe labels; preserve owner aliases verbatim.
+    const labels = new Map((packet.contacts || []).map(contact => [contact.id, contact.name]))
+    return contactsFromTelemetryPacket(packet).map(contact => ({ ...contact, name: String(labels.get(contact.id) || contact.name), manualName: true }))
+  }, [packet])
   const bodies = useMemo(() => contacts.filter(contact => contact.kind === 'body'), [contacts])
   const position = useMemo(() => ({ x: Number(packet?.x) || 0, y: Number(packet?.y) || 0, z: Number(packet?.z) || 0 }), [packet])
   const ship = useMemo<ShipContact>(() => ({ ...position, id: currentShipContactId, name: packet?.ship || 'Broadcast ship', className: 'Current ship', kind: 'ship', color: '#7de8d2', status: 'Broadcast position', notes: '' }), [packet, position])
@@ -5998,6 +6003,7 @@ export function ShipOSPage({
   const fleet = useMemo(() => isFleetExperience ? fleetFeed.observations.map(item => ({ ...item.grid, stamp: item.observedAt })) : friendlyFleet(lastTelemetryPacket), [lastTelemetryPacket, isFleetExperience, fleetFeed.observations])
   const fleetContactIds = useMemo(() => new Set(fleet.map(grid => grid.id)), [fleet])
   const focusedGrid = fleet.find(grid => grid.id === telemetryFocusId)
+  const focusedFleetName = focusedGrid ? armadaDisplayName(armadaState, worldId || '', focusedGrid) : ''
   const displayTelemetry = useMemo(() => focusedTelemetry(lastTelemetryPacket, focusedGrid), [lastTelemetryPacket, focusedGrid])
   const displayPosition = focusedGrid ?? currentPosition
   useEffect(() => {
@@ -6112,8 +6118,9 @@ export function ShipOSPage({
     const fleetContacts: ShipContact[] = fleet.map(grid => {
       const observation = fleetFeed.observations.find(item => item.grid.id === grid.id)
       const stale = isFleetExperience && (Boolean(fleetFeed.error) || !observation || !fleetIsLive(observation, fleetFeed.now))
+      const displayName = armadaDisplayName(armadaState, worldId || '', grid)
       return {
-      id: grid.id, name: `${grid.name}${stale ? ' [LAST KNOWN]' : ''}`, sourceName: grid.name, kind: grid.kind,
+      id: grid.id, name: `${displayName}${stale ? ' [LAST KNOWN]' : ''}`, manualName: Boolean(armadaState.vessels.find(item => item.worldId === worldId && item.id === grid.id)?.callsign.trim()), sourceName: grid.name, kind: grid.kind,
       x: grid.x, y: grid.y, z: grid.z, velocityX: grid.velocityX, velocityY: grid.velocityY, velocityZ: grid.velocityZ, speed: grid.speed,
       className: `${grid.relationship} tagged ${grid.kind === 'station' ? 'base' : 'grid'}`, relationship: grid.relationship,
       contactSource: 'grid', telemetryManaged: true, color: '#75d69d',
@@ -6196,7 +6203,8 @@ export function ShipOSPage({
     const record = armadaRecord(armadaState, worldId || '', grid)
     if (!record.course) return []
     const meters = armadaDistance([grid, ...record.course.waypoints])
-    return [{ id: `armada-${grid.id}`, name: `${record.callsign || grid.name} · ${(meters / 1000).toFixed(2)} km · ${armadaEta(meters, record.course.cruiseSpeed)}`, color: record.color, visible: true, points: [{ id: grid.id, name: grid.name, x: grid.x, y: grid.y, z: grid.z }, ...record.course.waypoints] }]
+    const name = armadaDisplayName(armadaState, worldId || '', grid)
+    return [{ id: `armada-${grid.id}`, name: `${name} · ${(meters / 1000).toFixed(2)} km · ${armadaEta(meters, record.course.cruiseSpeed)}`, color: record.color, visible: true, points: [{ id: grid.id, name, x: grid.x, y: grid.y, z: grid.z }, ...record.course.waypoints] }]
   }), [fleetFeed.observations, armadaState, worldId])
   const focusedArmadaCourse = focusedGrid ? armadaRecord(armadaState, worldId || '', focusedGrid).course : undefined
   const focusedArmadaDistance = focusedGrid && focusedArmadaCourse ? armadaDistance([focusedGrid, ...focusedArmadaCourse.waypoints]) : null
@@ -6776,7 +6784,7 @@ export function ShipOSPage({
     if (isFleetExperience) {
       if (readOnly || !worldId || !focusedGrid) { setFocusNotice('Select an armada vessel first. The flagship route was not changed.'); return }
       setArmadaState(current => putArmadaRecord(current, { ...armadaRecord(current, worldId, focusedGrid), course: { waypoints: [{ id, name: name.slice(0, 120), x, y, z }], cruiseSpeed: Math.min(10000, Math.max(1, Number(cruiseSpeedDraft) || 100)), updatedAt: new Date().toISOString() } }))
-      setFocusNotice(`Course recorded for ${focusedGrid.name} → ${name}. Planning only; flagship navigation unchanged.`)
+      setFocusNotice(`Course recorded for ${focusedFleetName} → ${name}. Planning only; flagship navigation unchanged.`)
       setSelectedContactId(null)
       return
     }
@@ -10198,7 +10206,7 @@ export function ShipOSPage({
   const telemetryFocusControls = <>
     <label htmlFor="telemetry-focus">Focus<select id="telemetry-focus" value={focusedGrid?.id ?? currentShipContactId} onChange={event => refocusTelemetry(event.target.value)}>
       <option value={currentShipContactId}>Player{lastTelemetryPacket?.controlMode === 'character' ? ' — on foot' : lastTelemetryPacket?.grid ? ` — ${lastTelemetryPacket.grid}` : ''}</option>
-      {fleet.map(grid => <option key={grid.id} value={grid.id}>{fleetLabel(grid)}</option>)}
+      {fleet.map(grid => <option key={grid.id} value={grid.id}>{fleetLabel({ ...grid, name: armadaDisplayName(armadaState, worldId || '', grid) })}</option>)}
     </select></label>
     <button type="button" className="betaPrimary" onClick={() => refocusTelemetry()} disabled={!lastTelemetryPacket}>Refocus</button>
     <span>{fleet.length} tagged friendly {fleet.length === 1 ? 'grid' : 'grids'} · <code>[ShipOS]</code></span>
@@ -10222,7 +10230,7 @@ export function ShipOSPage({
 
       {isNavigationExperience ? <section className="betaTelemetryCommandBar" aria-label="Telemetry focus and readings">
         <div className="betaTelemetryFocus">{telemetryFocusControls}</div>
-        <dl className="betaTelemetryStrip" aria-label={`Readings for ${focusedGrid?.name || 'Player'}`}>
+        <dl className="betaTelemetryStrip" aria-label={`Readings for ${focusedFleetName || 'Player'}`}>
           <div><dt>Packet</dt><dd>{telemetryPacketAgeLabel(displayTelemetry?.stamp)}</dd></div>
           <div><dt>Speed</dt><dd>{formatMetersPerSecond(displayTelemetry?.speed)}</dd></div>
           <div><dt>Altitude AGL</dt><dd>{formatAltitude(displayTelemetry?.surfaceAltitude)}</dd></div>
@@ -10626,7 +10634,7 @@ export function ShipOSPage({
             </section>
             <div className="shipOsModalActions">
               {isFleetExperience && fleetContactIds.has(selectedContact.id) && selectedContact.id !== focusedGrid?.id && <button type="button" onClick={() => refocusTelemetry(selectedContact.id)}>Focus this vessel</button>}
-              {selectedContact.id !== currentShipContactId && <button type="button" disabled={readOnly || (isFleetExperience ? !focusedGrid || selectedContact.id === focusedGrid.id : !sharedNavigation.ready)} onClick={() => void setNavigationDestination(selectedContact)}>{isFleetExperience ? `Plot course for ${focusedGrid?.name || 'selected vessel'}` : 'Project flight path'}</button>}
+              {selectedContact.id !== currentShipContactId && <button type="button" disabled={readOnly || (isFleetExperience ? !focusedGrid || selectedContact.id === focusedGrid.id : !sharedNavigation.ready)} onClick={() => void setNavigationDestination(selectedContact)}>{isFleetExperience ? `Plot course for ${focusedFleetName || 'selected vessel'}` : 'Project flight path'}</button>}
               {isFleetExperience && fleetContactIds.has(selectedContact.id) && !isHostedTelemetry && <button type="button" onClick={() => { signalFleetVessel(selectedContact.id); setSelectedContactId(null) }}>Signal vessel / AI</button>}
               {selectedContact.id !== currentShipContactId && hailableContact(selectedContact) && <button type="button" onClick={() => prepareHailDraft(selectedContact)}>Prepare hail</button>}
               {selectedContact.id !== currentShipContactId && <button type="button" onClick={updateCurrentFromContact}>Use as manual map origin</button>}

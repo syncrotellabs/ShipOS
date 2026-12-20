@@ -29,10 +29,12 @@ export type BedAssignment = {
   bed: DetectedBed
   label: string
   designation?: BedDesignation
+  passengerAvailable?: boolean
   sectionId?: string
   owner?: BedOwner
 }
-export type QuartersState = { sections: QuartersSection[]; assignments: BedAssignment[] }
+export type QuartersRetiredShip = { worldId: string; shipId: string; replacedByShipId: string }
+export type QuartersState = { sections: QuartersSection[]; assignments: BedAssignment[]; retiredShips?: QuartersRetiredShip[] }
 export type QuartersPerson = { kind: 'crew' | 'passenger'; id: string; name: string; eligible: boolean }
 export type QuartersShip = { id: string; name: string; scan?: BedScan }
 export type QuartersBedRow = {
@@ -61,7 +63,19 @@ export function bedKey(worldId: string, bedId: string) { return `${worldId}:${be
 
 /** Ignore refreshed scan details; detect edits to the saved assignment itself. */
 export function bedAssignmentSignature(assignment?: BedAssignment) {
-  return JSON.stringify(assignment ? [assignment.worldId, assignment.shipId, assignment.bed.id, assignment.label, assignment.designation || '', assignment.sectionId || '', assignment.owner?.kind || '', assignment.owner?.id || ''] : null)
+  return JSON.stringify(assignment ? [assignment.worldId, assignment.shipId, assignment.bed.id, assignment.label, assignment.designation || '', assignment.sectionId || '', assignment.owner?.kind || '', assignment.owner?.id || '', assignment.passengerAvailable ?? null] : null)
+}
+
+/** Legacy unowned Passenger beds stay open until explicitly closed. */
+export function passengerBedAvailable(assignment?: BedAssignment) {
+  return assignment?.designation === 'passenger' && assignment.passengerAvailable !== false && !assignment.owner
+}
+
+/** Offering a berth never removes an occupant or changes an existing booking. */
+export function withPassengerAvailability(assignment: BedAssignment, available: boolean): BedAssignment {
+  if (typeof available !== 'boolean') throw new Error('Passenger availability must be checked or unchecked.')
+  if (available && assignment.owner) throw new Error('This bed has an owner. Explicitly clear its owner in Edit bed before offering it to passengers.')
+  return { ...assignment, ...(available ? { designation: 'passenger' as const } : {}), passengerAvailable: available }
 }
 
 function latestScans(scans: BedScan[]) {
@@ -73,9 +87,14 @@ function latestScans(scans: BedScan[]) {
   return [...latest.values()]
 }
 
+function currentScans(worldId: string, scans: BedScan[], state: QuartersState) {
+  const retired = new Set((state.retiredShips || []).filter(item => item.worldId === worldId).map(item => item.shipId))
+  return latestScans(scans.filter(scan => !retired.has(scan.shipId)))
+}
+
 export function buildQuartersShips(worldId: string, scans: BedScan[], state: QuartersState): QuartersShip[] {
   const ships = new Map<string, QuartersShip>()
-  for (const scan of latestScans(scans)) ships.set(scan.shipId, { id: scan.shipId, name: scan.shipName || scan.shipId, scan })
+  for (const scan of currentScans(worldId, scans, state)) ships.set(scan.shipId, { id: scan.shipId, name: scan.shipName || scan.shipId, scan })
   for (const assignment of state.assignments.filter(item => item.worldId === worldId)) {
     if (!ships.has(assignment.shipId)) ships.set(assignment.shipId, { id: assignment.shipId, name: assignment.bed.gridName || assignment.shipId })
   }
@@ -87,7 +106,7 @@ export function buildQuartersShips(worldId: string, scans: BedScan[], state: Qua
 
 /** Telemetry is a view: never write snapshots into mission state on a polling tick. */
 export function buildQuartersRows(worldId: string, scans: BedScan[], state: QuartersState): QuartersBedRow[] {
-  const byShip = new Map(latestScans(scans).map(scan => [scan.shipId, scan]))
+  const byShip = new Map(currentScans(worldId, scans, state).map(scan => [scan.shipId, scan]))
   const observed = new Map<string, { bed: DetectedBed; scan: BedScan }>()
   for (const scan of byShip.values()) for (const bed of scan.beds) {
     const previous = observed.get(bed.id)
@@ -131,6 +150,7 @@ export function reorderQuartersSection(state: QuartersState, worldId: string, sh
 
 export function removeQuartersSection(state: QuartersState, worldId: string, shipId: string, sectionId: string): QuartersState {
   return {
+    ...state,
     sections: state.sections.filter(item => !(item.worldId === worldId && item.shipId === shipId && item.id === sectionId)),
     assignments: state.assignments.map(item => {
       if (item.worldId !== worldId || item.shipId !== shipId || item.sectionId !== sectionId) return item
@@ -166,6 +186,7 @@ export function assignBedsToSection(state: QuartersState, scans: BedScan[], worl
 export function saveBedAssignment(state: QuartersState, input: BedAssignment, moveOwner = false): QuartersState {
   const assignment = { ...input, label: cleanLabel(input.label, 120, true) }
   if (assignment.designation !== undefined && !['captain', 'crew', 'passenger', 'medical'].includes(assignment.designation)) throw new Error('Choose Captain, Crew, Passenger, Medical, or Not designated.')
+  if (assignment.passengerAvailable !== undefined && typeof assignment.passengerAvailable !== 'boolean') throw new Error('Passenger availability must be checked or unchecked.')
   if (assignment.sectionId && !state.sections.some(section => section.id === assignment.sectionId && section.worldId === assignment.worldId && section.shipId === assignment.shipId)) throw new Error('Choose a section on this ship, or Unassigned.')
   const exists = state.assignments.some(item => bedKey(item.worldId, item.bed.id) === bedKey(assignment.worldId, assignment.bed.id))
   if (!exists && state.assignments.length >= QUARTERS_ASSIGNMENT_LIMIT) throw new Error(`The saved bed limit is ${QUARTERS_ASSIGNMENT_LIMIT}.`)
