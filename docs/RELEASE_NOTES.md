@@ -1,3 +1,13 @@
+# ShipOS 0.2.0-beta.25 — hover labels and individual GPS visibility
+
+Date: 2026-12-20. Web/helper update; telemetry mod **2026.12.20.1** is unchanged.
+
+- Telemetry and Fleet maps default to **On hover** labels. **Show all** displays all visible contact names; **Existing filters** retains the previous label policy and numpad 5. Selected/focused and pinned names remain visible. Hover identifies a marker; click opens its existing details (public viewers receive only public details).
+- Enrolled fleet contacts use purple dots, including on the public read-only chart. Custom defense-envelope colors remain unchanged. The active ship retains its heading indicator.
+- A searchable **GPS points** checklist below each space map controls every current GPS marker. Choices persist per browser and world, across refreshes and packet updates. Numpad 6 remains the GPS master switch; checking a point re-enables it. GPS records, courses and corridor geometry are never deleted or edited by these display controls. New GPS points are visible by default; crowded points can still share a numbered crosshair.
+- Surface Navigation excludes asteroids, planetary bodies and contacts more than 12 km above the local terrain reference. Out-of-view courses remain saved and can be viewed on Telemetry. See [Surface Navigation](SURFACE_NAVIGATION.md) for the reference-height limitation.
+- Public viewers can change their own display preferences, not mission records or navigation. Only a fleet-membership marker flag is added to the public data allowlist; private fleet/personnel records remain protected.
+
 # ShipOS 0.2.0-beta.24 — surface navigation
 
 Date: 2026-12-20. New **Surface navigation** page in local, hosted-owner and public read-only flight views. Update the gaming PC to telemetry mod **2026.12.20.1**, then reload the world. Old mods remain compatible but cannot supply terrain surveys. The collector connection protocol is unchanged.

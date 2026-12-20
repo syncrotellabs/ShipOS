@@ -2,6 +2,7 @@
 export const SURFACE_SPACING = 250;
 export const SURFACE_CELL_LIMIT = 256;
 export const SURFACE_VIEW_LIMIT = 4096;
+export const SURFACE_CONTACT_CEILING = 12000;
 export const surfaceKey = (cell) => `${cell.face}:${cell.i}:${cell.j}`;
 export const add = (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
 export const sub = (a, b) => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
@@ -44,6 +45,18 @@ export function surfaceProject(point, center, basis) {
 }
 export const surfaceHeight = (planet, point) => length(sub(point, planet.center)) - planet.radius;
 export const surfaceFresh = (cell, now, connected) => connected && now - Date.parse(cell.sampledAt) >= -5000 && now - Date.parse(cell.sampledAt) < 30000;
+// Display-only filter shared by private/public surface views. Local terrain altitude
+// is a reference band, not a claim that each contact has measured atmospheric density.
+export function surfaceContactVisible(contact, planet, position, mapWidth, groundHeight) {
+    if (contact.kind === 'asteroid' || contact.kind === 'body' || !isSurfacePosition(contact))
+        return false;
+    if (groundHeight === null || !Number.isFinite(groundHeight) || !Number.isFinite(mapWidth) || mapWidth <= 0)
+        return false;
+    const up = unit(sub(position, planet.center)), radial = unit(sub(contact, planet.center));
+    if (!up || !radial || dot(radial, up) < 0.95 || length(sub(contact, position)) > mapWidth * 2)
+        return false;
+    return surfaceHeight(planet, contact) - groundHeight <= SURFACE_CONTACT_CEILING;
+}
 export function validateSurfaceSurvey(value, packet) {
     const fail = () => { throw Object.assign(Error('Invalid surface survey. No terrain was saved.'), { status: 400 }); };
     const object = (item) => !!item && typeof item === 'object' && !Array.isArray(item);

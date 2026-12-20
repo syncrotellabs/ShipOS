@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { add, contourSegment, cross, dot, isSurfacePosition, length, mul, sub, surfaceBasis, surfaceFresh, surfaceHeight, surfaceProfile, surfaceProject, surfaceTriangles, unit, type SurfaceCell, type SurfaceContact, type SurfaceCourse, type SurfacePacket, type SurfaceSnapshot } from './surface'
+import { add, contourSegment, cross, dot, isSurfacePosition, length, mul, sub, surfaceBasis, surfaceContactVisible, surfaceFresh, surfaceHeight, surfaceProfile, surfaceProject, surfaceTriangles, unit, type SurfaceCell, type SurfaceContact, type SurfaceCourse, type SurfacePacket, type SurfaceSnapshot } from './surface'
 import './surface.css'
 
 const meters = (value: number | undefined | null) => value == null || !Number.isFinite(value) ? '—' : `${Math.round(value).toLocaleString()} m`
@@ -56,6 +56,9 @@ export function SurfaceNavigation({ packet, contacts = [], course = null, connec
   const recent = cells.filter(cell => surfaceFresh(cell, now, live && surveying)).length
   const physics = cells.filter(cell => cell.source === 'physics').length
   const shipHeight = planet && position ? surfaceHeight(planet, position) : null
+  const groundHeight = shipHeight !== null && Number.isFinite(packet?.surfaceAltitude) ? shipHeight - packet!.surfaceAltitude! : null
+  const surfaceContacts = useMemo(() => planet && position && inRange ? contacts.filter(contact => surfaceContactVisible(contact, planet, position, range, groundHeight)) : [], [contacts, planet, packet, inRange, range, groundHeight])
+  const surfaceCourse = course && planet && position && inRange && surfaceContactVisible(course.destination, planet, position, range, groundHeight) ? course : null
   const profile = useMemo(() => planet && position && forward && inRange ? surfaceProfile(triangles, planet, position, forward) : [], [triangles, planet, position, packet?.forwardX, packet?.forwardY, packet?.forwardZ, inRange])
   const profileHeights = profile.flatMap(point => point.height === null ? [] : [point.height])
   const low = Math.min(...profileHeights, shipHeight ?? 0) - 100
@@ -114,16 +117,13 @@ export function SurfaceNavigation({ packet, contacts = [], course = null, connec
       const p = project(point); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.setLineDash(dashed ? [8, 5] : [])
       ctx.beginPath(); ctx.moveTo(width / 2, height / 2); ctx.lineTo(p.x, p.y); ctx.stroke(); ctx.setLineDash([])
     }
-    if (course) line(course.destination, '#ffd58b', true)
+    if (surfaceCourse) line(surfaceCourse.destination, '#ffd58b', true)
     if (velocity && length(velocity) > 0.5) line(add(position, mul(velocity, 10)), '#83baff')
     if (forward) {
       const heading = unit(sub(forward, mul(basis.up, dot(forward, basis.up))))
       if (heading) line(add(position, mul(heading, 180)), '#ffffff')
     }
-    for (const contact of contacts) {
-      if (contact.kind === 'body' || !isSurfacePosition(contact)) continue
-      const radial = unit(sub(contact, planet.center))
-      if (!radial || dot(radial, basis.up) < 0.95 || length(sub(contact, position)) > range * 2) continue
+    for (const contact of surfaceContacts) {
       const p = project(contact)
       if (p.x < 10 || p.x > width - 10 || p.y < 30 || p.y > height - 30) continue
       ctx.strokeStyle = contact.color || '#65e9b7'; ctx.lineWidth = 1.5
@@ -136,7 +136,7 @@ export function SurfaceNavigation({ packet, contacts = [], course = null, connec
     ctx.strokeStyle = '#cce9dd'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(50, 50); ctx.lineTo(50 + n.x * 24, 50 + n.y * 24); ctx.stroke(); ctx.fillText('N', 45 + n.x * 34, 55 + n.y * 34)
     ctx.strokeStyle = '#d4e4dd'; ctx.beginPath(); ctx.moveTo(width - 25 - 500 * scale, height - 30); ctx.lineTo(width - 25, height - 30); ctx.stroke(); ctx.fillText('500 m', width - 75, height - 40)
     if (selected) { const p = project(selected); ctx.strokeStyle = '#fff'; ctx.beginPath(); ctx.arc(p.x, p.y, 7, 0, Math.PI * 2); ctx.stroke() }
-  }, [snapshot, packet, range, headingUp, clearance, contours, labels, course, contacts, now, live, selected, inRange])
+  }, [snapshot, packet, range, headingUp, clearance, contours, labels, surfaceCourse, surfaceContacts, now, live, selected, inRange])
 
   const inspect = (event: React.MouseEvent<HTMLCanvasElement>) => {
     if (!basis || !position) return
@@ -150,9 +150,10 @@ export function SurfaceNavigation({ packet, contacts = [], course = null, connec
     {packet?.surfaceProtocol !== 1 && <p className="surfaceNotice">Install the current telemetry mod on the gaming PC, then reload the world. Surface mapping needs the new survey feed.</p>}
     {packet?.surfaceProtocol === 1 && (!planet || !inRange || !surveying) && <p className="surfaceNotice">Survey standby. Pilot a cockpit or remote control in planetary gravity, below 12 km terrain altitude. Terrain fills in gradually around the controlled ship.</p>}
     {error && <p role="status" className="surfaceNotice">{error} Cached terrain is not a live scan.</p>}
-    <div className="surfaceReadings"><div><small>TERRAIN ALTITUDE / AGL</small><strong>{meters(packet?.surfaceAltitude)}</strong></div><div><small>PLANET REFERENCE ALTITUDE</small><strong>{meters(shipHeight)}</strong></div><div><small>GROUND SURVEY</small><strong>{cells.length.toLocaleString()} samples · {recent} recent</strong></div><div><small>CURRENT COURSE</small><strong>{course?.destination.name || 'No destination'}</strong></div></div>
+    <div className="surfaceReadings"><div><small>TERRAIN ALTITUDE / AGL</small><strong>{meters(packet?.surfaceAltitude)}</strong></div><div><small>PLANET REFERENCE ALTITUDE</small><strong>{meters(shipHeight)}</strong></div><div><small>GROUND SURVEY</small><strong>{cells.length.toLocaleString()} samples · {recent} recent</strong></div><div><small>CURRENT COURSE</small><strong>{surfaceCourse?.destination.name || (course ? 'Outside surface view · see Telemetry' : 'No destination')}</strong></div></div>
     <div className="surfaceToolbar" role="group" aria-label="Surface map controls"><button aria-pressed={!headingUp} onClick={() => setHeadingUp(false)}>North up</button><button aria-pressed={headingUp} onClick={() => setHeadingUp(true)}>Heading up</button><label>Map width <select value={range} onChange={event => setRange(Number(event.target.value))}><option value={2000}>2 km</option><option value={4000}>4 km</option><option value={8000}>8 km</option></select></label><label><input type="checkbox" checked={contours} onChange={event => setContours(event.target.checked)} />Contours</label><label><input type="checkbox" checked={clearance} onChange={event => setClearance(event.target.checked)} />Relative clearance</label><label><input type="checkbox" checked={labels} onChange={event => setLabels(event.target.checked)} />Labels</label></div>
     <canvas ref={canvas} width={900} height={600} onClick={inspect} aria-label="Top-down terrain survey. White point is the ship, blue vector is ten seconds of ground track, dashed amber line is the current course. Click a survey point to inspect its elevation." />
+    <p className="surfaceInspection">Surface / atmospheric contacts only · No asteroids · {groundHeight === null ? 'Awaiting terrain-altitude reference' : 'Within 12 km above local terrain reference'}</p>
     <div className="surfaceLegend"><span>{clearance ? 'Red <150 m · Amber <500 m · Green ≥500 m below ship reference altitude' : 'Shaded relief · 100 m contours (coarser on extreme slopes)'}</span><span>Bright dots: physics returns ({physics}) · Dim dots: model estimates ({cells.length - physics}) · Dim terrain: older than 30 s / offline / standby</span><span>Nominal reference grid ≤250 m · Black areas unknown · North = planetary +Y, −Z at poles</span></div>
     <p className="surfaceInspection" aria-live="polite">{selected && planet ? `${meters(surfaceHeight(planet, selected))} reference elevation · ${selected.source === 'physics' ? 'Physics-confirmed point' : 'Surface-model estimate; voxel edits may differ'} · ${new Date(selected.sampledAt).toLocaleString()}` : 'Click a survey point for elevation, source and observation time.'}</p>
     {snapshot?.truncated && <p className="surfaceNotice">Dense survey: showing the newest 4,096 nearby samples.</p>}

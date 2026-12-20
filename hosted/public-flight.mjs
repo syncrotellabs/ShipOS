@@ -35,7 +35,17 @@ export function publicFlightSnapshot(packet, plan, receivedAt, now = Date.now(),
     if (packet.surfaceSurvey?.planet?.id) reading.surfacePlanetId = identity(packet.worldId + ':' + packet.surfaceSurvey.planet.id)
   }
   if (typeof packet.dampeners === 'boolean') reading.dampeners = packet.dampeners
-  reading.contacts = [...(Array.isArray(packet.contacts) ? packet.contacts.slice(0, 500) : []), ...(Array.isArray(packet.fleet) ? packet.fleet.slice(0, 128) : [])].map((value, index) => contact(value, index, aliases)).filter(Boolean)
+  const publicContacts = new Map()
+  for (const [index, value] of (Array.isArray(packet.contacts) ? packet.contacts.slice(0, 500) : []).entries()) {
+    const projected = contact(value, index, aliases)
+    if (projected) publicContacts.set(projected.id, projected)
+  }
+  for (const [index, value] of (Array.isArray(packet.fleet) ? packet.fleet.slice(0, 128) : []).entries()) {
+    const projected = contact(value, `fleet-${index}`, aliases)
+    // Membership is a public marker style, not an export of the private fleet record.
+    if (projected) publicContacts.set(projected.id, { ...projected, fleetMember: true })
+  }
+  reading.contacts = [...publicContacts.values()]
   if (Array.isArray(packet.terrainScan)) reading.terrainScan = packet.terrainScan.slice(0, 1024).map(sample => numbers(sample, ['row', 'column', 'ahead', 'lateral', 'clearance', 'surfaceDelta']))
   const destination = plan?.destination
   const course = position(destination) && typeof plan.cruiseSpeed === 'number' && Number.isFinite(plan.cruiseSpeed) && plan.cruiseSpeed > 0

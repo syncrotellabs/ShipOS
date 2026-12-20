@@ -3039,6 +3039,10 @@
                 "item": {
                   "type": "object",
                   "fields": {
+                    "fleetMember": {
+                      "type": "boolean",
+                      "optional": true
+                    },
                     "id": {
                       "type": "string",
                       "optional": true
@@ -4763,6 +4767,10 @@
                   "item": {
                     "type": "object",
                     "fields": {
+                      "fleetMember": {
+                        "type": "boolean",
+                        "optional": true
+                      },
                       "id": {
                         "type": "string",
                         "optional": true

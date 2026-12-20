@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { add, mul, surfaceDirection, surfaceIndex, surfaceBasis, surfaceProject, surfaceTriangles, surfaceProfile, contourSegment, surfaceFresh, validateSurfaceSurvey } from '../runtime/surface-domain.mjs'
+import { add, mul, surfaceDirection, surfaceIndex, surfaceBasis, surfaceContactVisible, surfaceProject, surfaceTriangles, surfaceProfile, contourSegment, surfaceFresh, validateSurfaceSurvey } from '../runtime/surface-domain.mjs'
 import { createSurfaceStore, publicSurfaceSnapshot } from '../runtime/surface.mjs'
 import { createShipOsServer, validatePacket } from '../runtime/server.mjs'
 import { createHostedShipOsServer } from '../hosted/server.mjs'
@@ -15,6 +15,23 @@ const stamp = new Date().toISOString()
 const planet = { id: 'se-planet-1234567890123456789', name: 'EarthLike', center: { x:100, y:200, z:300 }, radius:60000, divisions:480 }
 const cell = (i=240,j=240,height=0,source='model') => ({ ...add(planet.center,mul(surfaceDirection(0,i,j,480),60000+height)),face:0,i,j,source,sampledAt:stamp })
 const packet = (cells=[cell()],extra={}) => ({worldId:'surface-world-01',worldName:'Surface test',sessionId:'test-session',stamp,x:61100,y:200,z:300,ship:'Test ship',surfaceProtocol:1,surfaceSurvey:{version:1,planet,status:'surveying',cells},...extra})
+
+test('surface-only contacts exclude asteroids, planetary markers and orbital targets without changing source records',()=>{
+  const position=packet(), groundHeight=600
+  const contact=(kind,height=700)=>({id:kind,name:kind,kind,...add(planet.center,{x:planet.radius+height,y:0,z:0})})
+  const contacts=[contact('asteroid'),contact('body'),contact('ship',3000),contact('station'),contact('gps'),contact('radar',5000),contact('relay'),contact('signal'),contact('waypoint'),contact('custom'),contact('ship',12601)]
+  const before=structuredClone(contacts)
+  const visible=contacts.filter(c=>surfaceContactVisible(c,planet,position,8000,groundHeight))
+  assert.deepEqual(visible.map(c=>c.kind),['ship','station','gps','radar','relay','signal','waypoint','custom'])
+  assert.deepEqual(contacts,before,'display filtering never changes the space/fleet contacts')
+  assert.equal(surfaceContactVisible(contact('ship',12600),planet,position,8000,groundHeight),true,'ceiling is relative to local terrain, not planet radius')
+  for(const bad of [contact('asteroid',0),{...contact('ship'),x:NaN},{...contact('station'),x:planet.center.x-planet.radius},contact('ship',40000)]) assert.equal(surfaceContactVisible(bad,planet,position,8000,groundHeight),false)
+  assert.equal(surfaceContactVisible(contact('gps'),planet,position,8000,null),false,'unknown ground reference is not treated as measured zero')
+  assert.equal(surfaceContactVisible(contact('gps'),planet,position,NaN,groundHeight),false)
+  const course={destination:contact('asteroid'),cruiseSpeed:100},saved=structuredClone(course)
+  assert.equal(surfaceContactVisible(course.destination,planet,position,8000,groundHeight),false)
+  assert.deepEqual(course,saved,'shared course remains saved even when its overlay is hidden')
+})
 
 test('cube grid roundtrips all faces and remains finite at poles/seams',()=>{
   for(let face=0;face<6;face++) for(const i of [1,120,240,400,479]) for(const j of [1,240,479]) assert.deepEqual(surfaceIndex(surfaceDirection(face,i,j,480),480),{face,i,j})
@@ -112,6 +129,8 @@ test('public terrain uses explicit opaque projection, cannot select other worlds
 test('surface browser view is read-only and packaging includes both survey sources',async()=>{
   const source=await readFile(new URL('../src/SurfaceNavigation.tsx',import.meta.url),'utf8')
   assert.doesNotMatch(source,/usePersistentState|localApi|method:\s*['"](?:POST|PUT|DELETE)|api\/state|api\/admin/)
+  assert.match(source,/for \(const contact of surfaceContacts\)/)
+  assert.match(source,/if \(surfaceCourse\) line\(surfaceCourse.destination/)
   const downloads=await readFile(new URL('../scripts/build-downloads.mjs',import.meta.url),'utf8')
   for(const name of ['ShipOSSurface.cs','ShipOSSurfaceGrid.cs']) assert.ok(downloads.includes(name))
 })

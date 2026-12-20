@@ -11,6 +11,8 @@ Open **Surface navigation** beside Telemetry. This is a separate, read-only plan
 
 North up uses planetary +Y as north, with −Z as the polar fallback. Heading up uses the ship's heading projected onto the local tangent plane; a vertical or unavailable heading falls back to north. Map width is 2, 4 or 8 km. White marks the ship/heading, blue shows 10 seconds of velocity ground track, and the dashed amber line projects the shared course. Nearby GPS/contacts use crosshairs. Click a sample for its elevation, source and time.
 
+This page excludes asteroids and planetary markers. Contact and course overlays are limited to the nearby planetary footprint, within 12 km above the ship's local terrain reference (derived from its AGL reading). This is a surface/atmospheric display band, not an air-density measurement for each contact; mountainous terrain can differ. Without an AGL reference, contact overlays wait for data. Out-of-view courses remain saved and available on Telemetry; space/fleet tracking and visibility settings are unchanged.
+
 ## What the map means
 
 - Shaded terrain and nominal 100 m contours use complete adjacent samples only; extreme relief uses coarser contours. Missing data remains black/unknown, including small cube-face seams.

@@ -19,6 +19,8 @@ import { ArmadaPanel } from './ArmadaPanel'
 import { armadaDisplayName, armadaDistance, armadaEta, armadaRecord, fleetIsLive, putArmadaRecord, type ArmadaState } from './armada'
 import { useFleetTelemetry } from './useFleetTelemetry'
 import { createGpsClusterLayer, type GpsMapMarker } from './gpsClusters'
+import { FLEET_MARKER_COLOR, mapContactLabelVisible, mapGpsVisible, setGpsVisibility, type MapLabelMode } from './mapPresentation'
+import { useMapPreferences } from './useMapPreferences'
 import { blockDamageReport, type NonFunctionalBlock } from './damage'
 import { useAlarmAudio } from './useAlarmAudio'
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type Dispatch, type FormEvent, type SetStateAction, type ReactNode } from 'react'
@@ -505,6 +507,7 @@ type BridgeConfig = {
 }
 
 type TelemetryContactPacket = {
+  fleetMember?: boolean
   id?: string
   name?: string
   className?: string
@@ -4868,8 +4871,13 @@ function contactPosition(contact: ShipCoordinate, currentPosition: ShipCoordinat
 }
 
 function ShipSystemMap({
-  contacts,
-  encounterMemory,
+  contacts: inputContacts,
+  gpsContacts,
+  fleetContactIds,
+  preferenceScope,
+  gpsVisible = true,
+  onEnableGps,
+  encounterMemory: inputEncounterMemory,
   systemBodies,
   currentPosition,
   currentShipContact,
@@ -4878,7 +4886,7 @@ function ShipSystemMap({
   rangeArc,
   focusContactId,
   focusRequestId,
-  projectedContact,
+  projectedContact: inputProjectedContact,
   selectedContactId,
   bodyScaleMode,
   cameraMode,
@@ -4889,6 +4897,11 @@ function ShipSystemMap({
   telemetryTrail,
 }: {
   contacts: ShipContact[]
+  gpsContacts: ShipContact[]
+  fleetContactIds: ReadonlySet<string>
+  preferenceScope: string
+  gpsVisible?: boolean
+  onEnableGps?: () => void
   encounterMemory: EncounterMemoryContact[]
   systemBodies: ShipContact[]
   currentPosition: ShipCoordinate
@@ -4908,6 +4921,22 @@ function ShipSystemMap({
   onSelectContact: (id: string) => void
   telemetryTrail: TelemetrySample[]
 }) {
+  const [preferences, updatePreferences] = useMapPreferences(preferenceScope)
+  const [gpsSearch, setGpsSearch] = useState('')
+  const hiddenGpsIds = useMemo(() => new Set(preferences.hiddenGpsIds), [preferences.hiddenGpsIds])
+  const allGps = useMemo(() => [...new Map(gpsContacts.filter(contact => contact.kind === 'gps').map(contact => [contact.id, contact])).values()].sort((a, b) => a.name.localeCompare(b.name)), [gpsContacts])
+  const contacts = useMemo(() => [...inputContacts.filter(contact => contact.kind !== 'gps'), ...allGps.filter(contact => mapGpsVisible(contact.id, hiddenGpsIds, gpsVisible))], [inputContacts, allGps, hiddenGpsIds, gpsVisible])
+  // GPS memory must not leave ghost markers behind the checklist's visibility state.
+  const encounterMemory = useMemo(() => inputEncounterMemory.filter(contact => contact.kind !== 'gps'), [inputEncounterMemory])
+  const projectedContact = inputProjectedContact?.kind === 'gps' && !mapGpsVisible(inputProjectedContact.id, hiddenGpsIds, gpsVisible) ? null : inputProjectedContact
+  const searchedGps = allGps.filter(contact => contact.name.toLowerCase().includes(gpsSearch.trim().toLowerCase()))
+  const setGpsShown = (ids: string[], visible: boolean) => {
+    updatePreferences(previous => setGpsVisibility(previous, ids, visible))
+    if (visible && !gpsVisible) onEnableGps?.()
+  }
+  const [hover, setHover] = useState<{ name: string; x: number; y: number } | null>(null)
+  const contactNamesRef = useRef(new Map<string, string>())
+  contactNamesRef.current = new Map([...contacts, currentShipContact].map(contact => [contact.id, contact.name]))
   const mountRef = useRef<HTMLDivElement | null>(null)
   const sceneRef = useRef<THREE.Scene | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
@@ -4930,6 +4959,7 @@ function ShipSystemMap({
   const gpsLayerRef = useRef<ReturnType<typeof createGpsClusterLayer> | null>(null)
   const gpsMembers = openGpsGroup ? contacts.filter(contact => contact.kind === 'gps' && openGpsGroup.includes(contact.id)) : []
   useEffect(() => { if (openGpsGroup) gpsPickerRef.current?.focus() }, [openGpsGroup])
+  useEffect(() => { setHover(null); setOpenGpsGroup(null) }, [preferenceScope, hiddenGpsIds, gpsVisible])
 
   useEffect(() => {
     const mount = mountRef.current
@@ -5028,7 +5058,28 @@ function ShipSystemMap({
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
     let pointerDownPosition: { x: number; y: number } | null = null
+    const pickContact = (event: PointerEvent) => {
+      const rect = renderer.domElement.getBoundingClientRect()
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+      raycaster.setFromCamera(pointer, camera)
+      return raycaster.intersectObjects(markerGroup.children.filter(child => child.visible), false)
+        .find(item => typeof item.object.userData.contactId === 'string' || Array.isArray(item.object.userData.gpsClusterIds))?.object
+    }
+    const clearHover = () => { setHover(null); renderer.domElement.style.cursor = '' }
+    const handlePointerMove = (event: PointerEvent) => {
+      if (event.buttons || pointerDownPosition) { clearHover(); return }
+      const picked = pickContact(event)
+      const cluster = picked?.userData.gpsClusterIds as string[] | undefined
+      const name = cluster ? `${cluster.length} GPS points · click to choose` : contactNamesRef.current.get(picked?.userData.contactId)
+      if (!name) { clearHover(); return }
+      const rect = renderer.domElement.getBoundingClientRect()
+      renderer.domElement.style.cursor = 'pointer'
+      setHover({ name, x: Math.max(8, Math.min(event.clientX - rect.left + 14, rect.width - 250)), y: Math.max(8, Math.min(event.clientY - rect.top + 14, rect.height - 70)) })
+    }
+    const handlePointerLeave = () => { pointerDownPosition = null; clearHover() }
     const handlePointerDown = (event: PointerEvent) => {
+      clearHover()
       pointerDownPosition = { x: event.clientX, y: event.clientY }
     }
     const handlePointerUp = (event: PointerEvent) => {
@@ -5037,12 +5088,7 @@ function ShipSystemMap({
       pointerDownPosition = null
       if (movement > 6) return
 
-      const rect = renderer.domElement.getBoundingClientRect()
-      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-      raycaster.setFromCamera(pointer, camera)
-      const intersections = raycaster.intersectObjects(markerGroup.children.filter(child => child.visible), false)
-      const picked = intersections.find(item => typeof item.object.userData.contactId === 'string' || Array.isArray(item.object.userData.gpsClusterIds))?.object
+      const picked = pickContact(event)
       const cluster = picked?.userData.gpsClusterIds
       if (cluster) { setOpenGpsGroup(cluster); return }
       const contactId = picked?.userData.contactId
@@ -5052,6 +5098,10 @@ function ShipSystemMap({
     }
     renderer.domElement.addEventListener('pointerdown', handlePointerDown)
     renderer.domElement.addEventListener('pointerup', handlePointerUp)
+    renderer.domElement.addEventListener('pointermove', handlePointerMove)
+    renderer.domElement.addEventListener('pointerleave', handlePointerLeave)
+    renderer.domElement.addEventListener('pointercancel', handlePointerLeave)
+    controls.addEventListener('start', clearHover)
 
     sceneRef.current = scene
     cameraRef.current = camera
@@ -5066,6 +5116,10 @@ function ShipSystemMap({
       document.removeEventListener('visibilitychange', handleVisibilityChange)
       renderer.domElement.removeEventListener('pointerdown', handlePointerDown)
       renderer.domElement.removeEventListener('pointerup', handlePointerUp)
+      renderer.domElement.removeEventListener('pointermove', handlePointerMove)
+      renderer.domElement.removeEventListener('pointerleave', handlePointerLeave)
+      renderer.domElement.removeEventListener('pointercancel', handlePointerLeave)
+      controls.removeEventListener('start', clearHover)
       resizeObserver.disconnect()
       controls.dispose()
       renderer.dispose()
@@ -5434,7 +5488,8 @@ function ShipSystemMap({
     contacts.forEach((contact) => {
       const firstObject = markerGroup.children.length
       const isSelected = contact.id === selectedContactId || contact.id === focusContactId
-      const contactColor = contact.kind === 'gps' ? '#3dff93' : displayColorForContact(contact)
+      const contactColor = fleetContactIds.has(contact.id) ? FLEET_MARKER_COLOR : contact.kind === 'gps' ? '#3dff93' : displayColorForContact(contact)
+      const showLabel = mapContactLabelVisible(preferences.labelMode, isSelected, Boolean(pinnedContactLabels[contact.id]), contact.kind === 'body' || shouldShowContactLabel(contact, isSelected, nonPlayerGridLabelsVisible, Boolean(pinnedContactLabels[contact.id])))
       const radius = bodyVisualRadius(contact, mapProjection.scale, bodyScaleMode)
       const markerPosition = displayContactPosition(contact, currentPosition, mapProjection)
       const defenseEnvelope = contactDefenseEnvelope(contact)
@@ -5448,6 +5503,7 @@ function ShipSystemMap({
           : createContactDotMarker(contactColor, isSelected)
         marker.position.copy(markerPosition)
         marker.userData.contactId = contact.id
+        marker.userData.fleetMember = fleetContactIds.has(contact.id)
         markerGroup.add(marker)
       } else {
         const geometry = new THREE.SphereGeometry(isSelected ? radius * 1.12 : radius, 36, 36)
@@ -5478,16 +5534,18 @@ function ShipSystemMap({
         glow.position.copy(markerPosition)
         markerGroup.add(glow)
 
-        const label = createBodyLabel(contact.name, contactColor, isSelected)
-        if (isMoonBody(contact)) setMapLabelScale(label, isSelected ? 9.4 : 7.8, isSelected ? 2.32 : 1.92, 0.3, 1.08)
-        else setMapLabelScale(label, isSelected ? 12.2 : 10.2, isSelected ? 3.0 : 2.5, 0.3, 1.1)
-        label.position.copy(markerPosition)
-        label.position.y += radius + (isMoonBody(contact) ? 2.35 : isSelected ? 4.1 : 3.4)
-        disableMapPicking(label)
-        markerGroup.add(label)
+        if (showLabel) {
+          const label = createBodyLabel(contact.name, contactColor, isSelected)
+          if (isMoonBody(contact)) setMapLabelScale(label, isSelected ? 9.4 : 7.8, isSelected ? 2.32 : 1.92, 0.3, 1.08)
+          else setMapLabelScale(label, isSelected ? 12.2 : 10.2, isSelected ? 3.0 : 2.5, 0.3, 1.1)
+          label.position.copy(markerPosition)
+          label.position.y += radius + (isMoonBody(contact) ? 2.35 : isSelected ? 4.1 : 3.4)
+          disableMapPicking(label)
+          markerGroup.add(label)
+        }
       }
 
-      if (contact.kind !== 'body' && shouldShowContactLabel(contact, isSelected, nonPlayerGridLabelsVisible, Boolean(pinnedContactLabels[contact.id]))) {
+      if (contact.kind !== 'body' && showLabel) {
         const label = createBodyLabel(mapLabelForContact(contact), contactColor, isSelected)
         if (contact.kind === 'gps') {
           setMapLabelScale(label, isSelected ? 7.2 : 5.4, isSelected ? 1.78 : 1.34, 0.22, 0.92)
@@ -5525,10 +5583,16 @@ function ShipSystemMap({
       })
       gpsLayerRef.current.update(groupGpsRef.current)
     }
-  }, [attitudeTelemetry, bodyScaleMode, cameraMode, contacts, currentPosition, currentShipContact, encounterMemory, flightRoutes, travelCorridors, rangeArc, focusContactId, focusRequestId, nonPlayerGridLabelsVisible, pinnedContactLabels, projectedContact, selectedContactId, systemBodies, telemetryTrail])
+  }, [attitudeTelemetry, bodyScaleMode, cameraMode, contacts, currentPosition, currentShipContact, encounterMemory, flightRoutes, travelCorridors, rangeArc, focusContactId, focusRequestId, nonPlayerGridLabelsVisible, pinnedContactLabels, projectedContact, selectedContactId, systemBodies, telemetryTrail, preferences.labelMode, fleetContactIds])
 
   return (
     <>
+    <div className="shipOsMapLabelControls" role="group" aria-label="Map labels">
+      <strong>Labels</strong>
+      {([['hover', 'On hover'], ['filtered', 'Existing filters'], ['all', 'Show all']] as [MapLabelMode, string][]).map(([mode, title]) => <button key={mode} type="button" aria-pressed={preferences.labelMode === mode} onClick={() => updatePreferences(previous => ({ ...previous, labelMode: mode }))}>{title}</button>)}
+      <span><i className="shipOsFleetDot" />Fleet · hover for name · click for details</span>
+      <small>{preferences.labelMode === 'filtered' ? 'Uses existing label filters, including numpad 5.' : 'Selected and pinned names stay visible.'}</small>
+    </div>
     <div className="shipOsGpsGrouping">
       <label><input type="checkbox" checked={groupGps} onChange={event => { setGroupGps(event.target.checked); setOpenGpsGroup(null) }} />Group crowded GPS</label>
       <small>Visual grouping only · zoom to separate · click a numbered crosshair to choose a point</small>
@@ -5568,6 +5632,7 @@ function ShipSystemMap({
         controls.update()
       }}
     >
+      {hover && <div className="shipOsMapHover" role="tooltip" style={{ left: hover.x, top: hover.y }}>{hover.name}</div>}
       {cameraMode === 'forward' && (
         <div className="shipOsForwardHud" aria-hidden="true">
           <div className="shipOsForwardHudStatus">
@@ -5578,6 +5643,14 @@ function ShipSystemMap({
         </div>
       )}
     </div>
+    <section className="shipOsGpsChecklist" aria-label="GPS visibility">
+      <header><strong>GPS points · {allGps.filter(contact => mapGpsVisible(contact.id, hiddenGpsIds, gpsVisible)).length} / {allGps.length} shown</strong><button type="button" onClick={() => setGpsShown(allGps.map(contact => contact.id), true)}>Show all GPS</button><button type="button" onClick={() => setGpsShown(allGps.map(contact => contact.id), false)}>Hide all GPS</button></header>
+      {!gpsVisible && <small>GPS master visibility is off (numpad 6). Checking a point turns it back on.</small>}
+      <label className="shipOsGpsSearch">Find GPS<input type="search" value={gpsSearch} onChange={event => setGpsSearch(event.target.value)} placeholder="Search GPS names" /></label>
+      <div className="shipOsGpsChecklistRows">{searchedGps.map(contact => <div key={contact.id}><label><input type="checkbox" checked={mapGpsVisible(contact.id, hiddenGpsIds, gpsVisible)} onChange={event => setGpsShown([contact.id], event.target.checked)} /><span>{contact.name}</span></label><button type="button" aria-label={`Details for ${contact.name}`} onClick={() => onSelectContact(contact.id)}>Details</button></div>)}</div>
+      {!searchedGps.length && <small>{allGps.length ? 'No GPS points match your search.' : 'No GPS points received yet.'}</small>}
+      <small>Display only · saved on this browser for this world. Routes and GPS records are unchanged.</small>
+    </section>
     </>
   )
 }
@@ -5804,6 +5877,8 @@ export function PublicFlightView({ snapshot, surface = false }: { snapshot: Publ
     return contactsFromTelemetryPacket(packet).map(contact => ({ ...contact, name: String(labels.get(contact.id) || contact.name), manualName: true }))
   }, [packet])
   const bodies = useMemo(() => contacts.filter(contact => contact.kind === 'body'), [contacts])
+  const gpsContacts = useMemo(() => contacts.filter(contact => contact.kind === 'gps'), [contacts])
+  const publicFleetIds = useMemo(() => new Set((packet?.contacts || []).filter(contact => contact.fleetMember === true && contact.id).map(contact => contact.id!)), [packet])
   const position = useMemo(() => ({ x: Number(packet?.x) || 0, y: Number(packet?.y) || 0, z: Number(packet?.z) || 0 }), [packet])
   const ship = useMemo<ShipContact>(() => ({ ...position, id: currentShipContactId, name: packet?.ship || 'Broadcast ship', className: 'Current ship', kind: 'ship', color: '#7de8d2', status: 'Broadcast position', notes: '' }), [packet, position])
   const destination = snapshot?.course?.destination
@@ -5820,7 +5895,7 @@ export function PublicFlightView({ snapshot, surface = false }: { snapshot: Publ
       </section>
       <p className="betaNotice" aria-label="Current course">{destination && snapshot?.course ? <>Destination: <strong>{destination.name}</strong> · {formatKm(distanceMeters(position, destination))} · ETA {formatDurationFromSeconds(distanceMeters(position, destination) / snapshot.course.cruiseSpeed)} at {snapshot.course.cruiseSpeed} m/s · XYZ {formatCoord(destination.x)} / {formatCoord(destination.y)} / {formatCoord(destination.z)}</> : 'No projected destination'}</p>
       <section className="shipOsMapDeck" aria-label="Public star map">
-        <ShipSystemMap contacts={contacts} encounterMemory={[]} systemBodies={bodies} currentPosition={position} currentShipContact={ship} flightRoutes={[]} travelCorridors={[]} rangeArc={null} focusContactId={selectedContact?.id || currentShipContactId} focusRequestId={focusRequest} projectedContact={projected} selectedContactId={selectedContact?.id || null} bodyScaleMode="true-scale" cameraMode={camera} attitudeTelemetry={packet} nonPlayerGridLabelsVisible pinnedContactLabels={{}} onSelectContact={setSelected} telemetryTrail={[]} />
+        <ShipSystemMap contacts={contacts} gpsContacts={gpsContacts} fleetContactIds={publicFleetIds} preferenceScope={`public:${packet.surfaceScope || 'no-world'}`} encounterMemory={[]} systemBodies={bodies} currentPosition={position} currentShipContact={ship} flightRoutes={[]} travelCorridors={[]} rangeArc={null} focusContactId={selectedContact?.id || currentShipContactId} focusRequestId={focusRequest} projectedContact={projected} selectedContactId={selectedContact?.id || null} bodyScaleMode="true-scale" cameraMode={camera} attitudeTelemetry={packet} nonPlayerGridLabelsVisible pinnedContactLabels={{}} onSelectContact={setSelected} telemetryTrail={[]} />
       </section>
       {selectedContact && <p className="betaNotice">{selectedContact.name} · XYZ {formatCoord(selectedContact.x)} / {formatCoord(selectedContact.y)} / {formatCoord(selectedContact.z)} · {formatKm(distanceMeters(position, selectedContact))}</p>}
       <ShipFlightDirector packet={packet} currentPosition={position} bodies={bodies.length ? bodies : starSystemBodies} />
@@ -10217,7 +10292,7 @@ export function ShipOSPage({
           {!lastTelemetryPacket && <p className="betaNotice">{isHostedTelemetry ? 'Waiting for the first hosted telemetry snapshot. Once received, the map will retain and display the last known location and contacts.' : 'Waiting for game telemetry. No position, vessel, or sensor readings are assumed.'}</p>}
           {isHostedTelemetry && lastTelemetryPacket && <p className={`betaNotice shipOsLastKnownNotice${hostedMapLive ? ' live' : ''}`} title={hostedMapLive ? 'Live telemetry' : `Last known position · ${telemetryPacketAgeLabel(lastTelemetryPacket.stamp)}`}>XYZ {formatCoord(currentPosition.x)} / {formatCoord(currentPosition.y)} / {formatCoord(currentPosition.z)}</p>}
           {isFleetExperience && !lastTelemetryPacket && fleet.length > 0 && <p className="betaNotice">Last-known fleet chart. Origin: {chartOrigin.name}; current player position is unavailable.</p>}
-          {(lastTelemetryPacket || (isFleetExperience && fleet.length > 0)) && <ShipSystemMap contacts={chartOrigin.id === currentShipContactId ? visibleContacts : visibleContacts.filter(contact => contact.id !== chartOrigin.id)} encounterMemory={visibleEncounterMemory} systemBodies={calibratedStarSystemBodies.filter(body => planetaryChartOverrides[body.id])} currentPosition={chartOrigin} currentShipContact={chartOrigin} flightRoutes={isFleetExperience ? [] : flightRoutes} travelCorridors={isFleetExperience ? [...plottedCorridors, ...armadaRoutes] : plottedCorridors} rangeArc={rangeArc} focusContactId={mapFocusContactIsVisible && mapFocusContact.id !== currentShipContactId ? mapFocusContact.id : chartOrigin.id} focusRequestId={mapFocusRequest} projectedContact={!isFleetExperience && navigationPlan.destinationId ? plannedDestination : null} selectedContactId={selectedContactId} bodyScaleMode={bodyScaleMode} cameraMode={mapCameraMode} attitudeTelemetry={lastTelemetryPacket} nonPlayerGridLabelsVisible={nonPlayerGridLabelsVisible} pinnedContactLabels={pinnedContactLabels} onSelectContact={handleSelectContact} telemetryTrail={telemetryHistory} />}
+          {(lastTelemetryPacket || (isFleetExperience && fleet.length > 0)) && <ShipSystemMap contacts={chartOrigin.id === currentShipContactId ? visibleContacts : visibleContacts.filter(contact => contact.id !== chartOrigin.id)} gpsContacts={allContacts.filter(contact => contact.kind === 'gps')} fleetContactIds={fleetContactIds} preferenceScope={`owner:${worldId}`} gpsVisible={normalizedContactFilters.classes.gpsWaypoints} onEnableGps={() => setContactFilters(previous => ({ ...previous, classes: { ...previous.classes, gpsWaypoints: true } }))} encounterMemory={visibleEncounterMemory} systemBodies={calibratedStarSystemBodies.filter(body => planetaryChartOverrides[body.id])} currentPosition={chartOrigin} currentShipContact={chartOrigin} flightRoutes={isFleetExperience ? [] : flightRoutes} travelCorridors={isFleetExperience ? [...plottedCorridors, ...armadaRoutes] : plottedCorridors} rangeArc={rangeArc} focusContactId={mapFocusContactIsVisible && mapFocusContact.id !== currentShipContactId ? mapFocusContact.id : chartOrigin.id} focusRequestId={mapFocusRequest} projectedContact={!isFleetExperience && navigationPlan.destinationId ? plannedDestination : null} selectedContactId={selectedContactId} bodyScaleMode={bodyScaleMode} cameraMode={mapCameraMode} attitudeTelemetry={lastTelemetryPacket} nonPlayerGridLabelsVisible={nonPlayerGridLabelsVisible} pinnedContactLabels={pinnedContactLabels} onSelectContact={handleSelectContact} telemetryTrail={telemetryHistory} />}
           <MapPlanner points={plannerPoints} corridors={travelCorridors} setCorridors={setTravelCorridors} measurement={mapMeasurement} setMeasurement={setMapMeasurement} draft={corridorDraft} setDraft={setCorridorDraft} pick={mapPick} setPick={setMapPick} readOnly={readOnly} />
           {rangeArc && <output className="mapMeasurementReadout">{rangeArc.from.name} → {rangeArc.to.name}: {rangeArc.label} · last reported positions</output>}
           {lastTelemetryPacket && <>
@@ -10445,7 +10520,7 @@ export function ShipOSPage({
               </header>
               <div className="shipOsContactAppearanceControls">
                 <label>
-                  <span>Marker, label &amp; sphere color</span>
+                  <span>{fleetContactIds.has(selectedContact.id) ? 'Sphere / defense envelope color' : 'Marker, label & sphere color'}</span>
                   <input
                     type="color"
                     value={selectedContactColor}
@@ -10473,7 +10548,7 @@ export function ShipOSPage({
                   <span>Keep this non-player grid label visible when labels are toggled off</span>
                 </label>
               )}
-              <small>Color is a visual map override only. IFF filtering, threat alarms, and the game-reported relationship do not change.</small>
+              <small>{fleetContactIds.has(selectedContact.id) && 'Fleet dots and map names stay purple. '}Color is a visual map override only. IFF filtering, threat alarms, and the game-reported relationship do not change.</small>
             </section>
             <section className="shipOsDesignationPanel" aria-label={`${selectedContactTitle} IFF designation`}>
               <header>
